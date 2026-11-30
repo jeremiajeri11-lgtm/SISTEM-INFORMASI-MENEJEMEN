@@ -1,615 +1,648 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="id">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta
-      name="description"
-      content="Sistem Informasi Manajemen Inventaris Warung dan Kasir POS terintegrasi dengan kontrol FEFO dan validator stok."
-    />
-    <title>Ruang Stok &mdash; Sistem Manajemen Inventaris Warung</title>
-    <link rel="stylesheet" href="styles.css" />
-  </head>
-  <body>
-    <a class="skip-link" href="#content">Lewati ke isi utama</a>
-
-    <div class="app-shell">
-      <aside class="sidebar" aria-label="Navigasi utama">
-        <a class="brand" href="#ringkasan" aria-label="Ruang Stok, beranda">
-          <span class="brand-mark" aria-hidden="true">
-            <span></span><span></span><span></span>
-          </span>
-          <span class="brand-copy"><strong>ruang</strong><em>stok</em></span>
-        </a>
-
-        <nav class="primary-nav" aria-label="Menu inventaris">
-          <a class="nav-item active" href="#ringkasan" data-nav="ringkasan">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5v8.2a.8.8 0 0 1-.8.8H4.8a.8.8 0 0 1-.8-.8v-8.2Z"/><path d="M9 20.5v-6h6v6"/></svg>
-            <span>Ringkasan</span>
-          </a>
-          <a class="nav-item" href="#stok" data-nav="stok">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 4.3v9.4L12 21l-8-4.3V7.3L12 3Z"/><path d="m4.4 7.5L12 12l7.6-4.5M12 12v8.7"/></svg>
-            <span>Stok barang</span>
-          </a>
-          <button class="nav-item nav-button" type="button" data-nav="belanja" data-open-modal="purchase">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h2l1.7 10.1a1.5 1.5 0 0 0 1.5 1.2h7.6a1.5 1.5 0 0 0 1.5-1.2L20 8H7"/><circle cx="10" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></svg>
-            <span>Daftar belanja</span>
-            <b class="nav-count" id="navPurchaseCount">0</b>
-          </button>
-          <button class="nav-item nav-button" type="button" data-nav="kedaluwarsa" data-open-modal="expiry">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 3v3m10-3v3M4.5 9h15M5.8 5h12.4A1.8 1.8 0 0 1 20 6.8v11.4A1.8 1.8 0 0 1 18.2 20H5.8A1.8 1.8 0 0 1 4 18.2V6.8A1.8 1.8 0 0 1 5.8 5Z"/><path d="m9 14 2 2 4-4"/></svg>
-            <span>Kedaluwarsa</span>
-            <b class="nav-count warm" id="navExpiryCount">0</b>
-          </button>
-          <button class="nav-item nav-button" type="button" data-nav="sinkronisasi" data-open-modal="history">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.2 8.5A7 7 0 0 1 18.8 6L20 7M4 17l1.2 1A7 7 0 0 0 17.8 15.5"/></svg>
-            <span>Riwayat POS</span>
-          </button>
-        </nav>
-
-        <div class="sidebar-foot">
-          <div class="cashier-status" id="connectionBadge" aria-label="Status koneksi database">
-            <span class="pulse" aria-hidden="true"></span>
-            <div>
-              <small id="connectionModeLabel">MENGECEK KONEKSI</small>
-              <strong id="connectionStatusText">Kasir Tersinkron</strong>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Ruang Stok v3.0 - Sistem Informasi Inventaris Toko Firdaus</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigasi -->
+    <aside class="sidebar">
+      <div>
+        <div class="brand-box">
+          <div class="brand-row">
+            <div class="brand-icon">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+                <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+                <line x1="12" y1="22.08" x2="12" y2="12"></line>
+              </svg>
             </div>
+            <div class="brand-title">ruang<span>stok</span></div>
           </div>
-          <button class="quiet-button reset-button" type="button" id="resetDemo">
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0 2 5.3"/><path d="M20 4v7h-7"/></svg>
-            Reset data demo
-          </button>
+          <div class="brand-sub">Toko Firdaus &bull; Inventaris v3.0</div>
         </div>
-      </aside>
 
-      <main id="content" class="main-content">
-        <header class="topbar">
+        <ul class="nav-list" id="navList">
+          <li>
+            <button class="nav-btn active" data-tab="ringkasan">
+              <span class="nav-left">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"></rect><rect x="14" y="3" width="7" height="7"></rect><rect x="14" y="14" width="7" height="7"></rect><rect x="3" y="14" width="7" height="7"></rect></svg>
+                Ringkasan
+              </span>
+            </button>
+          </li>
+          <li>
+            <button class="nav-btn" data-tab="stok">
+              <span class="nav-left">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path></svg>
+                Stok &amp; Batch
+              </span>
+            </button>
+          </li>
+          <li>
+            <button class="nav-btn" data-tab="keluar">
+              <span class="nav-left">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                Barang Keluar (FEFO)
+              </span>
+            </button>
+          </li>
+          <li>
+            <button class="nav-btn" data-tab="kartu">
+              <span class="nav-left">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line></svg>
+                Kartu Stok
+              </span>
+            </button>
+          </li>
+          <li>
+            <button class="nav-btn" data-tab="opname">
+              <span class="nav-left">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"></polyline><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"></path></svg>
+                Stock Opname
+              </span>
+            </button>
+          </li>
+          <li>
+            <button class="nav-btn" data-tab="belanja">
+              <span class="nav-left">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"></circle><circle cx="20" cy="21" r="1"></circle><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"></path></svg>
+                Daftar Belanja
+              </span>
+              <span class="nav-badge" id="badgeReorder">0</span>
+            </button>
+          </li>
+          <li>
+            <button class="nav-btn" data-tab="kedaluwarsa">
+              <span class="nav-left">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
+                Kedaluwarsa
+              </span>
+              <span class="nav-badge danger" id="badgeExpiry">0</span>
+            </button>
+          </li>
+        </ul>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="status-pill">
+          <span class="status-dot" id="syncDot"></span>
           <div>
-            <p class="eyebrow"><span class="live-dot"></span>OPERASIONAL WARUNG &bull; KONTROL REAL-TIME</p>
-            <h1>Pagi, Mari cek warung.</h1>
-            <p class="today" id="todayLabel"></p>
-          </div>
-          <div class="topbar-actions">
-            <div class="sync-stamp" title="Sinkronisasi terakhir dengan kasir">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.2 8.5A7 7 0 0 1 18.8 6L20 7M4 17l1.2 1A7 7 0 0 0 17.8 15.5"/></svg>
-              <span><small>POS terakhir</small><strong id="syncTime">baru saja</strong></span>
-            </div>
-            <button class="button button-outline" type="button" data-open-modal="newProduct">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-              <span>Barang baru</span>
-            </button>
-            <button class="button button-citrus" type="button" id="openPosTop">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 7h8M8 11h2m4 0h2M8 15h2m4 0h2"/></svg>
-              <span>Buka Kasir POS</span>
-            </button>
-          </div>
-        </header>
-
-        <section class="kpi-strip" aria-label="Ringkasan metrik warung">
-          <article class="kpi-card">
-            <span class="kpi-label">TOTAL SKU RAK</span>
-            <strong class="kpi-value" id="kpiTotalProducts">0</strong>
-            <small class="kpi-sub" id="kpiTotalUnits">0 unit tersedia</small>
-          </article>
-          <article class="kpi-card">
-            <span class="kpi-label">ESTIMASI ASET STOK</span>
-            <strong class="kpi-value" id="kpiStockValue">Rp 0</strong>
-            <small class="kpi-sub">Berdasarkan harga modal aktif</small>
-          </article>
-          <article class="kpi-card">
-            <span class="kpi-label">OMZET KASIR TERCATAT</span>
-            <strong class="kpi-value" id="kpiSalesRevenue">Rp 0</strong>
-            <small class="kpi-sub" id="kpiSalesCount">0 transaksi masuk</small>
-          </article>
-          <article class="kpi-card">
-            <span class="kpi-label">PERLU BELANJA ULANG</span>
-            <strong class="kpi-value accent-clay" id="kpiRestockCount">0</strong>
-            <small class="kpi-sub" id="kpiRestockCost">Estimasi Rp 0</small>
-          </article>
-        </section>
-
-        <section class="notice-strip" aria-label="Ringkasan sinkronisasi">
-          <span class="receipt-tear" aria-hidden="true"></span>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 8v4m0 4h.01"/><path d="M10.3 4.7 3.9 16a2 2 0 0 0 1.7 3h12.8a2 2 0 0 0 1.7-3L13.7 4.7a2 2 0 0 0-3.4 0Z"/></svg>
-          <p><strong id="noticeLead">Perlu perhatian:</strong> <span id="noticeText">menyiapkan data stok...</span></p>
-          <button type="button" class="link-button" id="noticeAction">
-            <span>Tinjau sekarang</span>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-          </button>
-        </section>
-
-        <section class="priority-grid" id="ringkasan" aria-labelledby="priorityTitle">
-          <article class="priority-panel">
-            <div class="panel-heading">
-              <div>
-                <p class="eyebrow">PUSAT KEPUTUSAN</p>
-                <h2 id="priorityTitle">Prioritas hari ini</h2>
-              </div>
-              <span class="date-chip" id="dayChip">HARI INI</span>
-            </div>
-
-            <div class="priority-content">
-              <div class="priority-number">
-                <strong id="priorityCount">0</strong>
-                <span>hal yang perlu<br />ditangani</span>
-              </div>
-              <div class="priority-list" id="priorityList" aria-live="polite"></div>
-            </div>
-
-            <footer class="priority-footer">
-              <p>
-                <span class="green-check" aria-hidden="true">
-                  <svg viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></svg>
-                </span>
-                Data kasir dan inventaris tersambung otomatis dengan aturan FEFO.
-              </p>
-              <button class="button button-citrus" type="button" id="openPurchaseList">
-                <span>Buat daftar belanja</span>
-                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-              </button>
-            </footer>
-          </article>
-
-          <article class="expiry-panel" id="kedaluwarsa" aria-labelledby="expiryHeading">
-            <div class="expiry-topline">
-              <span class="stamp">KONTROL BATCH</span>
-              <span class="mini-status">FEFO aktif</span>
-            </div>
-            <div>
-              <p class="eyebrow">KEDALUWARSA TERDEKAT</p>
-              <h2 id="expiryHeading"><span id="nearestExpiryDays">-</span> hari lagi</h2>
-              <p class="expiry-product" id="nearestExpiryProduct">Memeriksa batch produk...</p>
-            </div>
-            <div class="expiry-rule"></div>
-            <p class="expiry-note" id="expiryNote">Sistem memakai FEFO: produk dengan tanggal kedaluwarsa paling dekat keluar lebih dulu saat transaksi kasir.</p>
-            <button class="link-button light-link" type="button" id="openExpiryView">
-              <span>Lihat dan kelola batch</span>
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-            </button>
-          </article>
-        </section>
-
-        <section class="operations-layout">
-          <article class="stock-section" id="stok" aria-labelledby="stockHeading">
-            <div class="section-head">
-              <div>
-                <p class="eyebrow">STOK AKTIF</p>
-                <h2 id="stockHeading">Rak yang perlu kamu lihat</h2>
-              </div>
-              <div class="section-actions">
-                <button class="button button-outline" type="button" data-open-modal="receive">
-                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/></svg>
-                  <span>Terima barang</span>
-                </button>
-                <button class="button icon-label" type="button" id="openPosModal">
-                  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 7h8M8 11h2m4 0h2M8 15h2m4 0h2"/></svg>
-                  <span>Kasir POS</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="quick-tabs" id="quickStatusTabs" role="tablist" aria-label="Filter cepat kondisi stok">
-              <button type="button" class="quick-tab active" data-filter-tab="all">Semua</button>
-              <button type="button" class="quick-tab" data-filter-tab="critical">Kritis</button>
-              <button type="button" class="quick-tab" data-filter-tab="reorder">Perlu Beli</button>
-              <button type="button" class="quick-tab" data-filter-tab="expiring">Hampir Kedaluwarsa</button>
-              <button type="button" class="quick-tab" data-filter-tab="safe">Aman</button>
-            </div>
-
-            <div class="filter-bar">
-              <label class="search-field">
-                <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4 4"/></svg>
-                <span class="sr-only">Cari barang</span>
-                <input id="searchItems" type="search" placeholder="Cari nama barang atau SKU (tekan / untuk fokus)..." autocomplete="off" />
-              </label>
-              <label class="select-field">
-                <span class="sr-only">Urutkan barang</span>
-                <select id="sortOrder">
-                  <option value="priority">Urutan prioritas</option>
-                  <option value="name">Nama A - Z</option>
-                  <option value="stock-asc">Stok paling sedikit</option>
-                  <option value="stock-desc">Stok paling banyak</option>
-                </select>
-              </label>
-              <p class="item-count" id="itemCount">0 barang</p>
-            </div>
-
-            <div class="inventory-table-wrap">
-              <table class="inventory-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Barang</th>
-                    <th scope="col">Rak stok</th>
-                    <th scope="col">Batas &amp; harga jual</th>
-                    <th scope="col">Batch / kedaluwarsa</th>
-                    <th scope="col"><span class="sr-only">Aksi</span></th>
-                  </tr>
-                </thead>
-                <tbody id="inventoryRows"></tbody>
-              </table>
-              <div class="empty-state" id="emptyStock" hidden>
-                <span class="empty-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                </span>
-                <p>Barang yang kamu cari tidak ditemukan pada filter ini.</p>
-              </div>
-            </div>
-          </article>
-
-          <aside class="operations-aside">
-            <article class="health-panel" aria-labelledby="healthHeading">
-              <div class="health-header">
-                <div>
-                  <p class="eyebrow">PULSE INVENTARIS</p>
-                  <h2 id="healthHeading">Kesehatan stok</h2>
-                </div>
-                <button class="icon-button" type="button" id="healthInfo" aria-label="Informasi kesehatan stok">i</button>
-              </div>
-              <div class="health-content">
-                <div class="health-meter" aria-label="Skor kesehatan stok">
-                  <div><strong id="healthScore">0</strong><span>/100</span></div>
-                </div>
-                <div class="health-copy">
-                  <p id="healthText">Menghitung kondisi stok...</p>
-                  <ul id="healthLegend"></ul>
-                </div>
-              </div>
-              <p class="health-foot">Skor mempertimbangkan stok minimum serta batch yang masuk masa perhatian 7 hari.</p>
-            </article>
-
-            <article class="cashier-panel" id="sinkronisasi" aria-labelledby="cashierHeading">
-              <div class="cashier-heading">
-                <div>
-                  <p class="eyebrow">ALIRAN KASIR</p>
-                  <h2 id="cashierHeading">Mutasi terakhir</h2>
-                </div>
-                <span class="connected-pill"><i></i> LIVE</span>
-              </div>
-              <ol class="activity-feed" id="activityFeed"></ol>
-              <button class="link-button dark-link full-link" type="button" id="viewPosHistory">
-                <span>Buka seluruh riwayat POS</span>
-                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-              </button>
-            </article>
-          </aside>
-        </section>
-      </main>
-    </div>
-
-    <nav class="mobile-nav" aria-label="Navigasi mobile">
-      <a class="active" href="#ringkasan" data-mobile-nav="ringkasan">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5v8.2a.8.8 0 0 1-.8.8H4.8a.8.8 0 0 1-.8-.8v-8.2Z"/><path d="M9 20.5v-6h6v6"/></svg>
-        <span>Ringkas</span>
-      </a>
-      <a href="#stok" data-mobile-nav="stok">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m12 3 8 4.3v9.4L12 21l-8-4.3V7.3L12 3Z"/><path d="m4.4 7.5L12 12l7.6-4.5M12 12v8.7"/></svg>
-        <span>Stok</span>
-      </a>
-      <button type="button" id="mobilePosBtn" aria-label="Buka Kasir POS">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM8 7h8M8 11h2m4 0h2M8 15h2m4 0h2"/></svg>
-      </button>
-      <button type="button" data-mobile-nav="belanja" data-open-modal="purchase">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h2l1.7 10.1a1.5 1.5 0 0 0 1.5 1.2h7.6a1.5 1.5 0 0 0 1.5-1.2L20 8H7"/><circle cx="10" cy="20" r="1"/><circle cx="17" cy="20" r="1"/></svg>
-        <span>Belanja</span>
-      </button>
-      <button type="button" data-mobile-nav="sinkronisasi" data-open-modal="history">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.2 8.5A7 7 0 0 1 18.8 6L20 7M4 17l1.2 1A7 7 0 0 0 17.8 15.5"/></svg>
-        <span>Riwayat</span>
-      </button>
-    </nav>
-
-    <div class="modal-backdrop" id="modalBackdrop" hidden></div>
-
-    <!-- MODAL 1: PENERIMAAN BARANG -->
-    <section class="modal" id="receiveModal" data-modal="receive" aria-labelledby="receiveTitle" aria-modal="true" role="dialog" hidden>
-      <button class="modal-close" type="button" data-close-modal aria-label="Tutup dialog">&times;</button>
-      <div class="modal-heading">
-        <p class="eyebrow">PENERIMAAN STOK</p>
-        <h2 id="receiveTitle">Barang datang ke warung</h2>
-        <p>Stok akan bertambah, harga modal diperbarui, dan sistem mengevaluasi ulang daftar belanja.</p>
-      </div>
-      <form id="receiveForm" novalidate>
-        <div class="form-field">
-          <label for="receiveProduct">Barang <span aria-hidden="true">*</span></label>
-          <select id="receiveProduct" name="productId" required></select>
-          <small class="field-hint">Pilih SKU yang sudah terdaftar di master barang.</small>
-          <p class="field-error" data-error-for="receiveProduct"></p>
-        </div>
-        <div class="form-grid">
-          <div class="form-field">
-            <label for="receiveQuantity">Jumlah masuk <span aria-hidden="true">*</span></label>
-            <div class="input-suffix">
-              <input id="receiveQuantity" name="quantity" type="number" min="1" step="1" inputmode="numeric" required />
-              <span id="receiveUnit">pcs</span>
-            </div>
-            <p class="field-error" data-error-for="receiveQuantity"></p>
-          </div>
-          <div class="form-field">
-            <label for="receivePrice">Harga modal / satuan</label>
-            <div class="input-prefix">
-              <span>Rp</span>
-              <input id="receivePrice" name="price" type="number" min="0" step="100" inputmode="numeric" />
-            </div>
-            <p class="field-error" data-error-for="receivePrice"></p>
+            <div class="status-label-top">Status Sistem</div>
+            <div class="status-label-main" id="syncText">SERVER API AKTIF</div>
           </div>
         </div>
-        <div class="form-grid">
-          <div class="form-field">
-            <label for="receiveDate">Tanggal diterima <span aria-hidden="true">*</span></label>
-            <input id="receiveDate" name="receivedDate" type="date" required />
-            <p class="field-error" data-error-for="receiveDate"></p>
-          </div>
-          <div class="form-field" id="expiryField">
-            <label for="receiveExpiry">Kedaluwarsa <span class="optional-label">opsional</span></label>
-            <input id="receiveExpiry" name="expiryDate" type="date" />
-            <p class="field-error" data-error-for="receiveExpiry"></p>
-          </div>
-        </div>
-        <div class="form-field">
-          <div class="label-with-action">
-            <label for="receiveBatch">Nomor batch</label>
-            <button type="button" class="inline-helper-btn" id="generateBatchBtn">Buat kode batch otomatis</button>
-          </div>
-          <input id="receiveBatch" name="batch" type="text" placeholder="Contoh: B-2411" maxlength="24" />
-          <small class="field-hint">Hanya huruf, angka, dan tanda hubung (-). Wajib diisi jika produk memiliki tanggal kedaluwarsa.</small>
-          <p class="field-error" data-error-for="receiveBatch"></p>
-        </div>
-        <div class="validation-note">
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 8v4m0 4h.01"/><path d="M10.3 4.7 3.9 16a2 2 0 0 0 1.7 3h12.8a2 2 0 0 0 1.7-3L13.7 4.7a2 2 0 0 0-3.4 0Z"/></svg>
-          <p>Validator menolak jumlah pecahan/negatif, karakter non-alfanumerik pada kode batch, serta tanggal kedaluwarsa sebelum tanggal penerimaan.</p>
-        </div>
-        <div class="form-actions">
-          <button class="button button-ghost" type="button" data-close-modal>Batal</button>
-          <button class="button button-ink" type="submit">
-            <span>Catat penerimaan</span>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-          </button>
-        </div>
-      </form>
-    </section>
-
-    <!-- MODAL 2: KASIR POS MULTI-ITEM -->
-    <section class="modal wide-modal" id="posModal" data-modal="pos" aria-labelledby="posTitle" aria-modal="true" role="dialog" hidden>
-      <button class="modal-close" type="button" data-close-modal aria-label="Tutup dialog">&times;</button>
-      <div class="modal-heading pos-heading">
-        <span class="pos-tag"><i></i> SISTEM KASIR TERINTEGRASI</span>
-        <h2 id="posTitle">Transaksi Kasir (POS)</h2>
-        <p>Pilih satu atau beberapa barang ke dalam keranjang nota. Stok berkurang otomatis memakai aturan FEFO.</p>
-      </div>
-
-      <div class="pos-builder">
-        <div class="pos-add-row">
-          <div class="form-field">
-            <label for="posProduct">Pilih barang</label>
-            <select id="posProduct" name="productId"></select>
-            <small class="field-hint" id="posStockHint">Pilih barang untuk melihat stok siap jual.</small>
-          </div>
-          <div class="form-field pos-qty-field">
-            <label for="posQuantity">Jumlah</label>
-            <div class="input-suffix">
-              <input id="posQuantity" name="quantity" type="number" min="1" step="1" value="1" inputmode="numeric" />
-              <span id="posUnit">pcs</span>
-            </div>
-          </div>
-          <div class="pos-add-btn-wrap">
-            <button type="button" class="button button-ink" id="addToPosCart">
-              <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-              <span>Tambah</span>
-            </button>
-          </div>
-        </div>
-        <p class="field-error" data-error-for="posCart"></p>
-
-        <div class="pos-cart-box">
-          <div class="pos-cart-header">
-            <span>KERANJANG NOTA SAAT INI</span>
-            <button type="button" class="inline-helper-btn" id="clearPosCart">Kosongkan keranjang</button>
-          </div>
-          <div id="posCartList" class="pos-cart-list"></div>
-        </div>
-      </div>
-
-      <form id="posForm" novalidate>
-        <div class="form-grid">
-          <div class="form-field">
-            <div class="label-with-action">
-              <label for="receiptId">Nomor nota <span aria-hidden="true">*</span></label>
-              <button type="button" class="inline-helper-btn" id="regenerateReceiptBtn">Nota baru</button>
-            </div>
-            <input id="receiptId" name="receiptId" type="text" placeholder="POS-20261130-001" maxlength="32" required />
-            <p class="field-error" data-error-for="receiptId"></p>
-          </div>
-          <div class="form-field">
-            <label for="posCashPaid">Uang dibayar pelanggan</label>
-            <div class="input-prefix">
-              <span>Rp</span>
-              <input id="posCashPaid" name="cashPaid" type="number" min="0" step="500" inputmode="numeric" placeholder="0" />
-            </div>
-            <div class="quick-cash-row" id="quickCashRow">
-              <button type="button" class="cash-chip" data-cash-exact>Uang Pas</button>
-              <button type="button" class="cash-chip" data-cash-add="20000">20 rb</button>
-              <button type="button" class="cash-chip" data-cash-add="50000">50 rb</button>
-              <button type="button" class="cash-chip" data-cash-add="100000">100 rb</button>
-            </div>
-          </div>
-        </div>
-
-        <div class="pos-checkout-bar">
-          <div>
-            <small>TOTAL BELANJA</small>
-            <strong id="posGrandTotal">Rp 0</strong>
-          </div>
-          <div>
-            <small>KEMBALIAN</small>
-            <strong id="posChangeAmount">Rp 0</strong>
-          </div>
-        </div>
-
-        <div class="pos-preview" id="posPreview">
-          <span>ALUR FEFO OTOMATIS</span>
-          <p>Batch dengan tanggal kedaluwarsa paling dekat akan dipotong lebih dulu saat nota diproses.</p>
-        </div>
-
-        <div class="form-actions">
-          <button class="button button-ghost" type="button" data-close-modal>Batal</button>
-          <button class="button button-citrus" type="submit">
-            <span>Proses pembayaran &amp; potong stok</span>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-          </button>
-        </div>
-      </form>
-    </section>
-
-    <!-- MODAL 3: TAMBAH MASTER BARANG -->
-    <section class="modal" id="newProductModal" data-modal="newProduct" aria-labelledby="newProductTitle" aria-modal="true" role="dialog" hidden>
-      <button class="modal-close" type="button" data-close-modal aria-label="Tutup dialog">&times;</button>
-      <div class="modal-heading">
-        <p class="eyebrow">MASTER BARANG</p>
-        <h2 id="newProductTitle">Tambah barang baru</h2>
-        <p>Simpan identitas, harga modal/jual, dan ambang stok agar sistem dapat memberi peringatan otomatis.</p>
-      </div>
-      <form id="newProductForm" novalidate>
-        <div class="form-grid">
-          <div class="form-field">
-            <div class="label-with-action">
-              <label for="newSku">SKU <span aria-hidden="true">*</span></label>
-              <button type="button" class="inline-helper-btn" id="generateSkuBtn">Isi SKU</button>
-            </div>
-            <input id="newSku" name="sku" type="text" placeholder="MKN-XXX-001" maxlength="20" required />
-            <p class="field-error" data-error-for="newSku"></p>
-          </div>
-          <div class="form-field">
-            <label for="newUnit">Satuan <span aria-hidden="true">*</span></label>
-            <select id="newUnit" name="unit" required>
-              <option value="pcs">pcs</option>
-              <option value="botol">botol</option>
-              <option value="bungkus">bungkus</option>
-              <option value="kotak">kotak</option>
-              <option value="kg">kg</option>
-              <option value="renceng">renceng</option>
-              <option value="liter">liter</option>
-            </select>
-            <p class="field-error" data-error-for="newUnit"></p>
-          </div>
-        </div>
-        <div class="form-field">
-          <label for="newName">Nama barang <span aria-hidden="true">*</span></label>
-          <input id="newName" name="name" type="text" placeholder="Contoh: Kopi Sachet Hitam" maxlength="48" required />
-          <p class="field-error" data-error-for="newName"></p>
-        </div>
-        <div class="form-grid">
-          <div class="form-field">
-            <label for="newCostPrice">Harga modal</label>
-            <div class="input-prefix">
-              <span>Rp</span>
-              <input id="newCostPrice" name="costPrice" type="number" min="0" step="100" value="0" inputmode="numeric" />
-            </div>
-            <p class="field-error" data-error-for="newCostPrice"></p>
-          </div>
-          <div class="form-field">
-            <label for="newSellPrice">Harga jual kasir</label>
-            <div class="input-prefix">
-              <span>Rp</span>
-              <input id="newSellPrice" name="sellPrice" type="number" min="0" step="100" value="0" inputmode="numeric" />
-            </div>
-            <p class="field-error" data-error-for="newSellPrice"></p>
-          </div>
-        </div>
-        <div class="form-grid-3">
-          <div class="form-field">
-            <label for="newStock">Stok awal <span aria-hidden="true">*</span></label>
-            <input id="newStock" name="stock" type="number" min="0" step="1" inputmode="numeric" value="0" required />
-            <p class="field-error" data-error-for="newStock"></p>
-          </div>
-          <div class="form-field">
-            <label for="newReorder">Batas beli <span aria-hidden="true">*</span></label>
-            <input id="newReorder" name="reorder" type="number" min="0" step="1" inputmode="numeric" value="5" required />
-            <p class="field-error" data-error-for="newReorder"></p>
-          </div>
-          <div class="form-field">
-            <label for="newTarget">Target stok <span aria-hidden="true">*</span></label>
-            <input id="newTarget" name="target" type="number" min="0" step="1" inputmode="numeric" value="20" required />
-            <p class="field-error" data-error-for="newTarget"></p>
-          </div>
-        </div>
-        <label class="check-row">
-          <input id="newPerishable" name="perishable" type="checkbox" />
-          <span>
-            <strong>Produk memiliki masa kedaluwarsa</strong>
-            <small>Nomor batch dan tanggal kedaluwarsa akan diwajibkan saat mencatat barang masuk.</small>
-          </span>
-        </label>
-        <div class="form-actions">
-          <button class="button button-ghost" type="button" data-close-modal>Batal</button>
-          <button class="button button-ink" type="submit">
-            <span>Simpan barang</span>
-            <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-          </button>
-        </div>
-      </form>
-    </section>
-
-    <!-- MODAL 4: DAFTAR BELANJA -->
-    <section class="modal wide-modal" id="purchaseModal" data-modal="purchase" aria-labelledby="purchaseTitle" aria-modal="true" role="dialog" hidden>
-      <button class="modal-close" type="button" data-close-modal aria-label="Tutup dialog">&times;</button>
-      <div class="modal-heading">
-        <p class="eyebrow">REKOMENDASI PEMBELIAN</p>
-        <h2 id="purchaseTitle">Daftar belanja yang perlu dibeli</h2>
-        <p>Saran jumlah mengisi selisih stok saat ini menuju target stok masing-masing barang.</p>
-      </div>
-      <div class="purchase-summary" id="purchaseSummary"></div>
-      <div class="purchase-list" id="purchaseList"></div>
-      <div class="form-actions">
-        <button class="button button-ghost" type="button" data-close-modal>Tutup</button>
-        <button class="button button-ink" type="button" id="copyPurchase">
-          <span>Salin daftar untuk supplier</span>
-          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg>
+        <button class="btn-reset" id="btnResetDemo" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>
+          Reset data demo
         </button>
       </div>
-    </section>
+    </aside>
 
-    <!-- MODAL 5: KONTROL KEDALUWARSA FEFO -->
-    <section class="modal wide-modal" id="expiryModal" data-modal="expiry" aria-labelledby="expiryModalTitle" aria-modal="true" role="dialog" hidden>
-      <button class="modal-close" type="button" data-close-modal aria-label="Tutup dialog">&times;</button>
-      <div class="modal-heading">
-        <p class="eyebrow">PERLINDUNGAN PRODUK</p>
-        <h2 id="expiryModalTitle">Batch yang perlu dipantau (FEFO)</h2>
-        <p>Urut berdasarkan metode <em>first-expired, first-out</em>. Batch yang sudah melewati tanggal kedaluwarsa dapat langsung ditarik dari rak.</p>
-      </div>
-      <div class="expiry-list" id="expiryList"></div>
-      <div class="form-actions">
-        <button class="button button-ink" type="button" data-close-modal>Selesai meninjau</button>
-      </div>
-    </section>
+    <!-- Area Konten Utama -->
+    <main class="main-area">
+      <header class="top-header">
+        <div>
+          <div class="eyebrow">Operasional Gudang &amp; Rak Toko Firdaus</div>
+          <h1 class="page-title">Sistem Informasi Inventaris</h1>
+          <p class="page-subtitle" id="headerDate">Memuat jadwal operasional...</p>
+        </div>
+        <div class="header-actions">
+          <button class="btn btn-amber" id="btnQuickOutbound" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+            Catat Barang Keluar (FEFO)
+          </button>
+          <button class="btn btn-outline" id="btnOpenReceive" type="button">+ Terima Stok Masuk</button>
+          <button class="btn btn-dark" id="btnOpenNewProduct" type="button">+ Barang Baru</button>
+        </div>
+      </header>
 
-    <!-- MODAL 6: RIWAYAT SINKRONISASI & AUDIT POS -->
-    <section class="modal wide-modal" id="historyModal" data-modal="history" aria-labelledby="historyModalTitle" aria-modal="true" role="dialog" hidden>
-      <button class="modal-close" type="button" data-close-modal aria-label="Tutup dialog">&times;</button>
-      <div class="modal-heading">
-        <p class="eyebrow">AUDIT LOG TERINTEGRASI</p>
-        <h2 id="historyModalTitle">Riwayat Kasir POS &amp; Mutasi Stok</h2>
-        <p>Seluruh pemasukan barang dari supplier, penjualan dari kasir, dan penarikan batch tercatat kronologis.</p>
-      </div>
-      <div class="quick-tabs history-tabs" id="historyFilterTabs">
-        <button type="button" class="quick-tab active" data-history-filter="all">Semua Aktivitas</button>
-        <button type="button" class="quick-tab" data-history-filter="sale">Penjualan Kasir</button>
-        <button type="button" class="quick-tab" data-history-filter="receive">Barang Masuk</button>
-        <button type="button" class="quick-tab" data-history-filter="dispose">Tarik Kedaluwarsa</button>
-      </div>
-      <div class="history-list" id="historyFullList"></div>
-      <div class="form-actions">
-        <button class="button button-ink" type="button" data-close-modal>Tutup riwayat</button>
-      </div>
-    </section>
+      <!-- 4 Kartu KPI Murni Inventaris -->
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total SKU Aktif</div>
+          <div class="kpi-value" id="kpiSku">0</div>
+          <div class="kpi-note">Jenis barang terdaftar di Toko Firdaus</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Unit Layak Edar</div>
+          <div class="kpi-value" id="kpiUnits">0</div>
+          <div class="kpi-note">Akumulasi unit fisik non-kedaluwarsa</div>
+        </div>
+        <div class="kpi-card warn">
+          <div class="kpi-label">Perlu Belanja Ulang</div>
+          <div class="kpi-value" id="kpiReorder">0</div>
+          <div class="kpi-note">SKU pada atau di bawah stok minimum</div>
+        </div>
+        <div class="kpi-card danger">
+          <div class="kpi-label">Perhatian Kedaluwarsa</div>
+          <div class="kpi-value" id="kpiExpiry">0</div>
+          <div class="kpi-note" id="kpiExpiryNote">Batch kedaluwarsa &amp; kritis (&lt;= 14 hari)</div>
+        </div>
+      </section>
 
-    <!-- MODAL 7: RINCIAN PRODUK -->
-    <section class="modal compact-modal" id="detailModal" data-modal="detail" aria-labelledby="detailTitle" aria-modal="true" role="dialog" hidden>
-      <button class="modal-close" type="button" data-close-modal aria-label="Tutup dialog">&times;</button>
-      <div id="detailContent"></div>
-    </section>
+      <!-- Banner Peringatan Dinamis -->
+      <div class="alert-banner" id="topAlertBanner" style="display: none;">
+        <span id="topAlertText">Perlu perhatian pengendalian stok.</span>
+        <button class="btn btn-danger btn-sm" id="btnBannerAction" type="button">Tinjau Sekarang</button>
+      </div>
 
-    <div class="toast-region" aria-live="polite" aria-atomic="true" id="toastRegion"></div>
-    <noscript><p class="noscript">Aplikasi Ruang Stok memerlukan JavaScript aktif untuk menghitung stok dan memvalidasi transaksi.</p></noscript>
-    <script src="app.js"></script>
-  </body>
+      <!-- TAB 1: RINGKASAN -->
+      <section class="tab-panel active" id="tab-ringkasan">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-eyebrow">Pusat Keputusan Inventaris</div>
+                <h2 class="card-title">Prioritas Pengendalian Hari Ini</h2>
+              </div>
+              <span class="badge badge-neutral">Real-Time</span>
+            </div>
+            <ul class="priority-list" id="priorityList"></ul>
+          </div>
+
+          <div class="fefo-hero-card">
+            <div>
+              <div class="fefo-hero-top">
+                <span>Kontrol Batch FEFO</span>
+                <span>FEFO Aktif</span>
+              </div>
+              <div class="fefo-big-num" id="heroFefoDays">-</div>
+              <div class="fefo-item-name" id="heroFefoItem">Semua batch aman</div>
+              <p class="fefo-desc" id="heroFefoDesc">
+                Sistem otomatis mendahulukan pengeluaran dari batch dengan tanggal kedaluwarsa paling dekat.
+              </p>
+            </div>
+            <div style="margin-top: 18px;">
+              <button class="btn btn-outline btn-sm" id="btnHeroFefo" type="button">Lihat Kontrol Batch</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-eyebrow">Jejak Audit Pergerakan Barang</div>
+              <h2 class="card-title">5 Mutasi Kartu Stok Terakhir</h2>
+            </div>
+            <button class="btn btn-outline btn-sm" data-jump="kartu" type="button">Buka Kartu Stok Lengkap</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>No. Dokumen</th>
+                  <th>Barang</th>
+                  <th>Jenis Mutasi</th>
+                  <th>Batch</th>
+                  <th>Masuk (+)</th>
+                  <th>Keluar (-)</th>
+                  <th>Saldo Akhir</th>
+                </tr>
+              </thead>
+              <tbody id="recentMovementsBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: STOK & BATCH -->
+      <section class="tab-panel" id="tab-stok">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-eyebrow">Master Persediaan Toko Firdaus</div>
+              <h2 class="card-title">Daftar Barang &amp; Posisi Stok Layak Edar</h2>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-outline btn-sm" id="btnExportStockCsv1" type="button">Unduh CSV Stok</button>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <input type="text" id="searchProductInput" placeholder="Cari nama barang, SKU, atau pemasok..." style="min-width: 260px;" />
+            <select id="filterCategorySelect">
+              <option value="ALL">Semua Kategori</option>
+            </select>
+            <select id="filterStockStatusSelect">
+              <option value="ALL">Semua Status Stok</option>
+              <option value="LOW">Perlu Belanja Ulang</option>
+              <option value="SAFE">Stok Aman</option>
+            </select>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>SKU</th>
+                  <th>Nama Barang</th>
+                  <th>Kategori &amp; Pemasok</th>
+                  <th>Stok Layak Edar</th>
+                  <th>Min / Ideal</th>
+                  <th>Kedaluwarsa Terdekat</th>
+                  <th>Status</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="productTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-eyebrow">Urutan Prioritas FEFO</div>
+              <h2 class="card-title">Rincian Seluruh Batch Aktif di Gudang &amp; Rak</h2>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Kode Batch</th>
+                  <th>Barang</th>
+                  <th>No. Surat Jalan</th>
+                  <th>Tanggal Kedaluwarsa</th>
+                  <th>Sisa Waktu</th>
+                  <th>Sisa Unit</th>
+                  <th>Kondisi</th>
+                </tr>
+              </thead>
+              <tbody id="allBatchesTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: BARANG KELUAR (FEFO) -->
+      <section class="tab-panel" id="tab-keluar">
+        <div class="grid-equal">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-eyebrow">Pengeluaran Stok Terkendali</div>
+                <h2 class="card-title">Formulir Barang Keluar (Otomatis FEFO)</h2>
+              </div>
+            </div>
+            <form id="outboundForm">
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="outDocNumber">Nomor Dokumen / Bon Keluar</label>
+                  <input type="text" id="outDocNumber" required />
+                </div>
+                <div class="form-group">
+                  <label for="outPurpose">Tujuan / Alasan Pengeluaran</label>
+                  <select id="outPurpose">
+                    <option value="Pengisian Rak Display">Pengisian Rak Display</option>
+                    <option value="Retur ke Pemasok">Retur ke Pemasok</option>
+                    <option value="Pemakaian Operasional">Pemakaian Operasional</option>
+                    <option value="Barang Rusak / Susut">Barang Rusak / Susut</option>
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label for="outPic">Penanggung Jawab (PIC)</label>
+                  <input type="text" id="outPic" value="Staf Gudang Firdaus" required />
+                </div>
+                <div class="form-group">
+                  <label for="outNotes">Catatan Tambahan</label>
+                  <input type="text" id="outNotes" placeholder="Misal: Pengisian rak depan pagi" />
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label>Daftar Barang yang Dikeluarkan</label>
+                <div id="outboundItemsContainer"></div>
+                <button type="button" class="btn btn-outline btn-sm" id="btnAddOutboundRow" style="margin-top: 6px; width: fit-content;">+ Tambah Baris Barang</button>
+              </div>
+
+              <div class="fefo-preview-box" id="fefoPreviewBox">
+                <div class="fefo-preview-title">Simulasi Pemotongan Batch FEFO:</div>
+                <div id="fefoPreviewContent">Pilih barang dan jumlah unit untuk melihat urutan batch yang akan dipotong.</div>
+              </div>
+
+              <button type="submit" class="btn btn-amber" style="width: 100%; justify-content: center;">Simpan Dokumen Barang Keluar</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-eyebrow">Arsip Dokumen Keluar</div>
+                <h2 class="card-title">Riwayat Barang Keluar &amp; Alokasi Batch</h2>
+              </div>
+            </div>
+            <div id="outboundHistoryList" style="display: flex; flex-direction: column; gap: 12px;"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: KARTU STOK (BIN CARD) -->
+      <section class="tab-panel" id="tab-kartu">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-eyebrow">Buku Besar Mutasi Fisik</div>
+              <h2 class="card-title">Kartu Stok (Bin Card) per Barang</h2>
+            </div>
+          </div>
+
+          <div class="filter-bar">
+            <select id="stockCardProductSelect" style="min-width: 280px;">
+              <option value="ALL">Semua Barang (Jurnal Gabungan)</option>
+            </select>
+            <select id="stockCardTypeSelect">
+              <option value="ALL">Semua Jenis Mutasi</option>
+              <option value="MASUK">Barang Masuk (+)</option>
+              <option value="KELUAR_FEFO">Barang Keluar FEFO (-)</option>
+              <option value="OPNAME">Penyesuaian Stock Opname</option>
+              <option value="WRITE_OFF">Penarikan Kedaluwarsa (-)</option>
+            </select>
+          </div>
+
+          <div id="stockCardProductBanner" class="opname-diff-box" style="display: none;"></div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Waktu</th>
+                  <th>No. Dokumen</th>
+                  <th>SKU &amp; Barang</th>
+                  <th>Jenis Mutasi</th>
+                  <th>Batch Terkait</th>
+                  <th>Masuk (+)</th>
+                  <th>Keluar (-)</th>
+                  <th>Saldo Akhir</th>
+                  <th>Keterangan</th>
+                </tr>
+              </thead>
+              <tbody id="stockCardTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: STOCK OPNAME -->
+      <section class="tab-panel" id="tab-opname">
+        <div class="grid-equal">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-eyebrow">Rekonsiliasi Fisik vs Sistem</div>
+                <h2 class="card-title">Input Berita Acara Stock Opname</h2>
+              </div>
+            </div>
+            <form id="opnameForm">
+              <div class="form-group">
+                <label for="opnameDocNumber">Nomor Berita Acara Opname</label>
+                <input type="text" id="opnameDocNumber" required />
+              </div>
+              <div class="form-group">
+                <label for="opnameProductSelect">Pilih Barang yang Diperiksa</label>
+                <select id="opnameProductSelect" required></select>
+              </div>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label for="opnameSystemQty">Stok Tercatat di Sistem</label>
+                  <input type="number" id="opnameSystemQty" readonly style="background: #f3efe6; font-weight: 700;" />
+                </div>
+                <div class="form-group">
+                  <label for="opnamePhysicalQty">Hasil Hitungan Fisik Rak/Gudang</label>
+                  <input type="number" id="opnamePhysicalQty" min="0" required />
+                </div>
+              </div>
+
+              <div class="opname-diff-box" id="opnameDiffBox">
+                <span>Selisih Stok (Fisik - Sistem):</span>
+                <strong id="opnameDiffValue">0 unit (Cocok)</strong>
+              </div>
+
+              <div class="form-group">
+                <label for="opnameReason">Penyebab Selisih / Catatan Pemeriksaan</label>
+                <input type="text" id="opnameReason" placeholder="Misal: Kemasan penyok, salah hitung rak, atau cocok 100%" required />
+              </div>
+              <div class="form-group">
+                <label for="opnamePic">Petugas Pemeriksa</label>
+                <input type="text" id="opnamePic" value="Kepala Toko Firdaus" required />
+              </div>
+              <button type="submit" class="btn btn-dark" style="width: 100%; justify-content: center;">Simpan Hasil Stock Opname</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-eyebrow">Log Audit Opname</div>
+                <h2 class="card-title">Riwayat Penyesuaian Stock Opname</h2>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>No. BA</th>
+                    <th>Barang</th>
+                    <th>Sistem</th>
+                    <th>Fisik</th>
+                    <th>Selisih</th>
+                    <th>Keterangan</th>
+                  </tr>
+                </thead>
+                <tbody id="opnameHistoryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 6: DAFTAR BELANJA ULANG -->
+      <section class="tab-panel" id="tab-belanja">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-eyebrow">Perencanaan Pengadaan Unit</div>
+              <h2 class="card-title">Daftar Rekomendasi Belanja Ulang (Reorder List)</h2>
+            </div>
+            <div class="header-actions">
+              <button class="btn btn-amber btn-sm" id="btnExportReorderCsv" type="button">Unduh CSV Belanja Ulang</button>
+              <button class="btn btn-outline btn-sm" id="btnExportStockCsv2" type="button">Unduh CSV Posisi Stok</button>
+            </div>
+          </div>
+          <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 16px;">
+            Daftar di bawah ini menampilkan barang yang stok layak edarnya telah menyentuh atau berada di bawah batas minimum, beserta saran kuantitas pemesanan kembali ke pemasok untuk mencapai target stok ideal.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Pemasok</th>
+                  <th>SKU</th>
+                  <th>Nama Barang</th>
+                  <th>Stok Saat Ini</th>
+                  <th>Batas Minimum</th>
+                  <th>Target Ideal</th>
+                  <th>Saran Order</th>
+                  <th>Aksi Cepat</th>
+                </tr>
+              </thead>
+              <tbody id="reorderTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 7: KONTROL KEDALUWARSA -->
+      <section class="tab-panel" id="tab-kedaluwarsa">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-eyebrow">Pengendalian Mutu &amp; Kelayakan Edar</div>
+              <h2 class="card-title">Batch Kedaluwarsa &amp; Mendekati Kedaluwarsa</h2>
+            </div>
+          </div>
+          <p style="font-size: 0.88rem; color: var(--text-secondary); margin-bottom: 16px;">
+            Batch yang sudah melewati tanggal kedaluwarsa otomatis dikunci oleh sistem agar tidak ikut terpotong pada modul Barang Keluar, dan wajib ditarik melalui tombol <strong>Tarik &amp; Musnahkan (Write-Off)</strong>.
+          </p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Kode Batch</th>
+                  <th>Nama Barang</th>
+                  <th>Tanggal Kedaluwarsa</th>
+                  <th>Keterangan Waktu</th>
+                  <th>Sisa Unit</th>
+                  <th>Tindakan</th>
+                </tr>
+              </thead>
+              <tbody id="expiryTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL TAMBAH BARANG BARU -->
+  <div class="modal-backdrop" id="modalNewProduct">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Tambah Master Barang Baru</h3>
+        <button class="close-btn" data-close-modal="modalNewProduct" type="button">&times;</button>
+      </div>
+      <form id="newProductForm">
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="npSku">Kode SKU</label>
+            <input type="text" id="npSku" placeholder="Contoh: TF-SMB-004" required />
+          </div>
+          <div class="form-group">
+            <label for="npCategory">Kategori</label>
+            <select id="npCategory">
+              <option value="Sembako">Sembako</option>
+              <option value="Minuman &amp; Susu">Minuman &amp; Susu</option>
+              <option value="Makanan Segar">Makanan Segar</option>
+              <option value="Kebutuhan Rumah Tangga">Kebutuhan Rumah Tangga</option>
+              <option value="Makanan Ringan">Makanan Ringan</option>
+            </select>
+          </div>
+          <div class="form-group full">
+            <label for="npName">Nama Barang</label>
+            <input type="text" id="npName" placeholder="Contoh: Tepung Terigu Segitiga 1 kg" required />
+          </div>
+          <div class="form-group">
+            <label for="npUnit">Satuan Unit</label>
+            <input type="text" id="npUnit" placeholder="Contoh: bungkus, botol, karung" required />
+          </div>
+          <div class="form-group">
+            <label for="npSupplier">Pemasok Utama</label>
+            <input type="text" id="npSupplier" placeholder="Contoh: UD Sumber Pangan" required />
+          </div>
+          <div class="form-group">
+            <label for="npMinStock">Batas Stok Minimum</label>
+            <input type="number" id="npMinStock" min="0" value="10" required />
+          </div>
+          <div class="form-group">
+            <label for="npIdealStock">Target Stok Ideal</label>
+            <input type="number" id="npIdealStock" min="1" value="25" required />
+          </div>
+        </div>
+
+        <hr style="border: none; border-top: 1px solid var(--border-subtle); margin: 14px 0;" />
+        <p style="font-size: 0.82rem; font-weight: 700; color: var(--accent-forest); margin-bottom: 10px;">
+          Opsional: Saldo Batch Awal Saat Pendaftaran
+        </p>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="npInitQty">Jumlah Stok Awal</label>
+            <input type="number" id="npInitQty" min="0" value="0" />
+          </div>
+          <div class="form-group">
+            <label for="npBatchCode">Kode Batch Awal</label>
+            <input type="text" id="npBatchCode" placeholder="Contoh: B-TPG-01" />
+          </div>
+          <div class="form-group">
+            <label for="npExpiryDate">Tanggal Kedaluwarsa</label>
+            <input type="date" id="npExpiryDate" />
+          </div>
+          <div class="form-group">
+            <label for="npDocRef">No. Surat Jalan Masuk</label>
+            <input type="text" id="npDocRef" placeholder="Contoh: SJ-TF-2615" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-dark" style="width: 100%; justify-content: center; margin-top: 8px;">Simpan Master Barang</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL TERIMA STOK MASUK (BATCH BARU) -->
+  <div class="modal-backdrop" id="modalReceiveBatch">
+    <div class="modal-box">
+      <div class="modal-header">
+        <h3>Pencatatan Barang Masuk (Batch Baru)</h3>
+        <button class="close-btn" data-close-modal="modalReceiveBatch" type="button">&times;</button>
+      </div>
+      <form id="receiveBatchForm">
+        <div class="form-group">
+          <label for="rbProductId">Pilih Barang</label>
+          <select id="rbProductId" required></select>
+        </div>
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="rbDocRef">Nomor Surat Jalan / Faktur Masuk</label>
+            <input type="text" id="rbDocRef" placeholder="Contoh: SJ-TF-2620" required />
+          </div>
+          <div class="form-group">
+            <label for="rbBatchCode">Kode Batch Produksi</label>
+            <input type="text" id="rbBatchCode" placeholder="Contoh: B-2612A" required />
+          </div>
+          <div class="form-group">
+            <label for="rbQty">Jumlah Unit Masuk</label>
+            <input type="number" id="rbQty" min="1" value="12" required />
+          </div>
+          <div class="form-group">
+            <label for="rbExpiryDate">Tanggal Kedaluwarsa Batch</label>
+            <input type="date" id="rbExpiryDate" required />
+          </div>
+          <div class="form-group full">
+            <label for="rbSupplier">Nama Pemasok</label>
+            <input type="text" id="rbSupplier" required />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-amber" style="width: 100%; justify-content: center; margin-top: 8px;">Catat Barang Masuk ke Kartu Stok</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toastBox"></div>
+
+  <script src="app.js"></script>
+</body>
 </html>

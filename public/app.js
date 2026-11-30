@@ -1,1566 +1,1107 @@
-/*
- * Ruang Stok v2.0 - Aplikasi Frontend Terintegrasi
- * Mendukung mode Server API (Express) dengan fallback otomatis ke LocalStorage browser
- * agar tetap berjalan lancar baik melalui Node server maupun pratinjau statis Antigravity.
- */
 (function () {
-  "use strict";
+  'use strict';
 
-  const LOCAL_STORAGE_KEY = "ruang-stok-v2-state";
-  const DAY_MS = 24 * 60 * 60 * 1000;
-  const $ = (selector, root = document) => root.querySelector(selector);
-  const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+  const LOCAL_STORAGE_KEY = 'ruang_stok_toko_firdaus_v3';
+  let appState = null;
+  let useServerApi = true;
 
-  const dateKey = (date) => {
-    const d = new Date(date);
-    const local = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-    return [
-      local.getFullYear(),
-      String(local.getMonth() + 1).padStart(2, "0"),
-      String(local.getDate()).padStart(2, "0")
-    ].join("-");
-  };
+  function todayIsoDate() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
 
-  const shiftDate = (days) => {
-    const d = new Date();
-    d.setHours(12, 0, 0, 0);
-    d.setDate(d.getDate() + days);
-    return dateKey(d);
-  };
+  function addDaysIso(days) {
+    const dt = new Date();
+    dt.setDate(dt.getDate() + days);
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const d = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
 
-  const todayKey = () => dateKey(new Date());
+  function daysBetween(dateA, dateB) {
+    const a = new Date(dateA + 'T00:00:00');
+    const b = new Date(dateB + 'T00:00:00');
+    return Math.round((b - a) / (1000 * 60 * 60 * 24));
+  }
 
-  const startOfDay = (value) => {
-    const d = new Date(`${value}T12:00:00`);
-    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  };
+  function formatDateIndo(isoString) {
+    if (!isoString) return '-';
+    const dt = new Date(isoString);
+    if (Number.isNaN(dt.getTime())) return isoString;
+    return dt.toLocaleDateString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
+  }
 
-  const daysUntil = (value) => Math.round((startOfDay(value) - startOfDay(todayKey())) / DAY_MS);
+  function formatDateTimeIndo(isoString) {
+    if (!isoString) return '-';
+    const dt = new Date(isoString);
+    if (Number.isNaN(dt.getTime())) return isoString;
+    return dt.toLocaleString('id-ID', {
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
 
-  const formatDate = (value, options = { day: "numeric", month: "short" }) =>
-    new Intl.DateTimeFormat("id-ID", options).format(startOfDay(value));
+  function showToast(message, isError) {
+    const box = document.getElementById('toastBox');
+    box.textContent = message;
+    box.className = 'toast show' + (isError ? ' error' : '');
+    clearTimeout(box._timer);
+    box._timer = setTimeout(() => {
+      box.className = 'toast';
+    }, 3800);
+  }
 
-  const formatFullDate = (value) =>
-    new Intl.DateTimeFormat("id-ID", {
-      weekday: "long",
-      day: "numeric",
-      month: "long",
-      year: "numeric"
-    }).format(startOfDay(value));
-
-  const formatNumber = (value) => new Intl.NumberFormat("id-ID").format(Number(value) || 0);
-  const formatRupiah = (value) => `Rp ${formatNumber(Math.round(Number(value) || 0))}`;
-
-  const escapeHtml = (value) =>
-    String(value)
-      .replaceAll("&", "&amp;")
-      .replaceAll("<", "&lt;")
-      .replaceAll(">", "&gt;")
-      .replaceAll('"', "&quot;")
-      .replaceAll("'", "&#039;");
-
-  const makeId = (prefix) =>
-    `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`.toUpperCase();
-
-  function createSeedState() {
+  // Fallback local engine if opened without Node server
+  function createFallbackSeed() {
+    const twoDaysAgo = addDaysIso(-2);
+    const yesterday = addDaysIso(-1);
     return {
       products: [
-        {
-          id: "indomie-goreng",
-          sku: "MKN-IND-001",
-          name: "Indomie Goreng Spesial",
-          unit: "pcs",
-          reorder: 24,
-          target: 60,
-          costPrice: 2900,
-          sellPrice: 3500,
-          perishable: false,
-          symbol: "I",
-          tone: "yellow",
-          batches: [{ id: "A-031", qty: 12, receivedAt: shiftDate(-18), expiryAt: null, price: 2900 }]
-        },
-        {
-          id: "aqua-600",
-          sku: "MNM-AQU-600",
-          name: "Aqua Air Mineral 600 ml",
-          unit: "botol",
-          reorder: 12,
-          target: 48,
-          costPrice: 2500,
-          sellPrice: 4000,
-          perishable: false,
-          symbol: "A",
-          tone: "leaf",
-          batches: [{ id: "A-611", qty: 9, receivedAt: shiftDate(-6), expiryAt: null, price: 2500 }]
-        },
-        {
-          id: "susu-uht",
-          sku: "MNM-SUS-011",
-          name: "Susu UHT Cokelat 250 ml",
-          unit: "kotak",
-          reorder: 12,
-          target: 30,
-          costPrice: 5800,
-          sellPrice: 7500,
-          perishable: true,
-          symbol: "S",
-          tone: "warm",
-          batches: [{ id: "B-2407", qty: 8, receivedAt: shiftDate(-20), expiryAt: shiftDate(4), price: 5800 }]
-        },
-        {
-          id: "roti-cokelat",
-          sku: "MKN-ROT-009",
-          name: "Roti Sobek Cokelat",
-          unit: "bungkus",
-          reorder: 10,
-          target: 24,
-          costPrice: 11500,
-          sellPrice: 14000,
-          perishable: true,
-          symbol: "R",
-          tone: "warm",
-          batches: [{ id: "R-119", qty: 6, receivedAt: shiftDate(-2), expiryAt: shiftDate(1), price: 11500 }]
-        },
-        {
-          id: "teh-botol",
-          sku: "MNM-TEH-002",
-          name: "Teh Botol Sosro Kotak",
-          unit: "kotak",
-          reorder: 18,
-          target: 50,
-          costPrice: 3200,
-          sellPrice: 4500,
-          perishable: false,
-          symbol: "T",
-          tone: "leaf",
-          batches: [{ id: "T-523", qty: 28, receivedAt: shiftDate(-8), expiryAt: null, price: 3200 }]
-        },
-        {
-          id: "gula-pasir",
-          sku: "BHN-GUL-001",
-          name: "Gula Pasir Premium 1 kg",
-          unit: "bungkus",
-          reorder: 8,
-          target: 18,
-          costPrice: 15800,
-          sellPrice: 18000,
-          perishable: false,
-          symbol: "G",
-          tone: "yellow",
-          batches: [{ id: "G-201", qty: 16, receivedAt: shiftDate(-10), expiryAt: null, price: 15800 }]
-        },
-        {
-          id: "telur-ayam",
-          sku: "BHN-TLR-001",
-          name: "Telur Ayam Negeri",
-          unit: "kg",
-          reorder: 8,
-          target: 20,
-          costPrice: 26500,
-          sellPrice: 30000,
-          perishable: true,
-          symbol: "E",
-          tone: "warm",
-          batches: [{ id: "T-804", qty: 5, receivedAt: shiftDate(-3), expiryAt: shiftDate(6), price: 26500 }]
-        },
-        {
-          id: "kopi-sachet",
-          sku: "MNM-KPI-003",
-          name: "Kopi Kapal Api Mix",
-          unit: "renceng",
-          reorder: 6,
-          target: 18,
-          costPrice: 13500,
-          sellPrice: 16000,
-          perishable: false,
-          symbol: "K",
-          tone: "leaf",
-          batches: [{ id: "K-104", qty: 14, receivedAt: shiftDate(-5), expiryAt: null, price: 13500 }]
-        }
+        { id: 'PRD-001', sku: 'TF-SMB-001', name: 'Beras Ramos Setra 5 kg', category: 'Sembako', unit: 'karung', supplier: 'UD Sumber Pangan', minStock: 10, idealStock: 25 },
+        { id: 'PRD-002', sku: 'TF-MNM-001', name: 'Susu UHT Full Cream 1 Liter', category: 'Minuman & Susu', unit: 'kotak', supplier: 'PT Dairy Nusantara', minStock: 12, idealStock: 36 },
+        { id: 'PRD-003', sku: 'TF-SMB-002', name: 'Minyak Goreng Kemasan 2 Liter', category: 'Sembako', unit: 'pouch', supplier: 'CV Sawit Makmur', minStock: 15, idealStock: 30 },
+        { id: 'PRD-004', sku: 'TF-MKR-001', name: 'Roti Tawar Kupas Spesial', category: 'Makanan Segar', unit: 'bungkus', supplier: 'Sari Roti Agen Timur', minStock: 8, idealStock: 20 },
+        { id: 'PRD-005', sku: 'TF-SMB-003', name: 'Gula Pasir Kristal 1 kg', category: 'Sembako', unit: 'bungkus', supplier: 'UD Sumber Pangan', minStock: 12, idealStock: 30 }
       ],
-      receipts: ["POS-DEMO-001", "POS-DEMO-002"],
-      events: [
-        {
-          id: "E-005",
-          kind: "sale",
-          at: "baru saja",
-          timestamp: new Date().toISOString(),
-          product: "Indomie Goreng Spesial",
-          quantity: 2,
-          unit: "pcs",
-          totalAmount: 7000,
-          receipt: "POS-DEMO-002",
-          summary: "Indomie Goreng Spesial (2 pcs)"
-        },
-        {
-          id: "E-004",
-          kind: "receive",
-          at: "09.12",
-          timestamp: new Date(Date.now() - 45 * 60000).toISOString(),
-          product: "Teh Botol Sosro Kotak",
-          quantity: 24,
-          unit: "kotak",
-          totalAmount: 76800,
-          receipt: "GR-771",
-          summary: "Teh Botol Sosro Kotak (+24 kotak)"
-        },
-        {
-          id: "E-003",
-          kind: "sale",
-          at: "08.47",
-          timestamp: new Date(Date.now() - 90 * 60000).toISOString(),
-          product: "Aqua Air Mineral 600 ml",
-          quantity: 3,
-          unit: "botol",
-          totalAmount: 12000,
-          receipt: "POS-DEMO-001",
-          summary: "Aqua Air Mineral 600 ml (3 botol)"
-        }
+      batches: [
+        { id: 'BCH-101', productId: 'PRD-001', batchCode: 'B-BRS-01', expiryDate: addDaysIso(160), initialQty: 18, remainingQty: 18, receivedDate: addDaysIso(-5), supplier: 'UD Sumber Pangan', docRef: 'SJ-TF-2601', status: 'ACTIVE' },
+        { id: 'BCH-102', productId: 'PRD-002', batchCode: 'B-UHT-A1', expiryDate: addDaysIso(5), initialQty: 15, remainingQty: 9, receivedDate: addDaysIso(-25), supplier: 'PT Dairy Nusantara', docRef: 'SJ-TF-2580', status: 'ACTIVE' },
+        { id: 'BCH-103', productId: 'PRD-002', batchCode: 'B-UHT-B2', expiryDate: addDaysIso(65), initialQty: 20, remainingQty: 20, receivedDate: addDaysIso(-3), supplier: 'PT Dairy Nusantara', docRef: 'SJ-TF-2604', status: 'ACTIVE' },
+        { id: 'BCH-104', productId: 'PRD-003', batchCode: 'B-MYK-09', expiryDate: addDaysIso(120), initialQty: 12, remainingQty: 8, receivedDate: addDaysIso(-10), supplier: 'CV Sawit Makmur', docRef: 'SJ-TF-2591', status: 'ACTIVE' },
+        { id: 'BCH-105', productId: 'PRD-004', batchCode: 'B-RTI-EXP', expiryDate: twoDaysAgo, initialQty: 10, remainingQty: 3, receivedDate: addDaysIso(-8), supplier: 'Sari Roti Agen Timur', docRef: 'SJ-TF-2595', status: 'ACTIVE' },
+        { id: 'BCH-106', productId: 'PRD-004', batchCode: 'B-RTI-NEW', expiryDate: addDaysIso(4), initialQty: 12, remainingQty: 12, receivedDate: yesterday, supplier: 'Sari Roti Agen Timur', docRef: 'SJ-TF-2609', status: 'ACTIVE' },
+        { id: 'BCH-107', productId: 'PRD-005', batchCode: 'B-GLA-04', expiryDate: addDaysIso(210), initialQty: 10, remainingQty: 7, receivedDate: addDaysIso(-12), supplier: 'UD Sumber Pangan', docRef: 'SJ-TF-2588', status: 'ACTIVE' }
       ],
-      lastSync: new Date().toISOString()
+      outboundRecords: [],
+      opnameRecords: [],
+      stockCards: []
     };
   }
 
-  function loadLocalFallbackState() {
-    try {
-      const saved = window.localStorage.getItem(LOCAL_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.products) && parsed.products.length) return parsed;
+  function enrichLocalState(raw) {
+    const today = todayIsoDate();
+    const enrichedBatches = raw.batches.map((b) => {
+      const prod = raw.products.find((p) => p.id === b.productId);
+      const dLeft = daysBetween(today, b.expiryDate);
+      let expiryStatus = 'SAFE';
+      if (b.status === 'WRITTEN_OFF' || b.remainingQty <= 0) expiryStatus = 'CLOSED';
+      else if (dLeft < 0) expiryStatus = 'EXPIRED';
+      else if (dLeft <= 14) expiryStatus = 'CRITICAL';
+      return {
+        ...b,
+        sku: prod ? prod.sku : '-',
+        productName: prod ? prod.name : 'Barang',
+        unit: prod ? prod.unit : 'unit',
+        category: prod ? prod.category : 'Umum',
+        daysLeft: dLeft,
+        expiryStatus
+      };
+    });
+
+    const enrichedProducts = raw.products.map((p) => {
+      const goodStock = raw.batches
+        .filter((b) => b.productId === p.id && b.status === 'ACTIVE' && b.remainingQty > 0 && b.expiryDate >= today)
+        .reduce((s, b) => s + b.remainingQty, 0);
+      const expiredStock = raw.batches
+        .filter((b) => b.productId === p.id && b.status === 'ACTIVE' && b.remainingQty > 0 && b.expiryDate < today)
+        .reduce((s, b) => s + b.remainingQty, 0);
+      const activeBatches = enrichedBatches
+        .filter((b) => b.productId === p.id && b.status === 'ACTIVE' && b.remainingQty > 0)
+        .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
+      const needsReorder = goodStock <= p.minStock;
+      return {
+        ...p,
+        goodStock,
+        expiredStock,
+        activeBatchCount: activeBatches.length,
+        nearestExpiry: activeBatches.length ? activeBatches[0].expiryDate : null,
+        needsReorder,
+        suggestedOrder: needsReorder ? Math.max(p.idealStock - goodStock, p.minStock) : 0
+      };
+    });
+
+    return {
+      ...raw,
+      today,
+      products: enrichedProducts,
+      batches: enrichedBatches,
+      summary: {
+        totalSkus: enrichedProducts.length,
+        totalGoodUnits: enrichedProducts.reduce((s, p) => s + p.goodStock, 0),
+        reorderCount: enrichedProducts.filter((p) => p.needsReorder).length,
+        expiringSoonCount: enrichedBatches.filter((b) => b.expiryStatus === 'CRITICAL').length,
+        expiredCount: enrichedBatches.filter((b) => b.expiryStatus === 'EXPIRED').length
       }
-    } catch (_) {
-      // Abaikan jika storage diblokir
+    };
+  }
+
+  function loadLocalRaw() {
+    const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {
+        // ignore parse error
+      }
     }
-    const seed = createSeedState();
-    saveLocalFallbackState(seed);
+    const seed = createFallbackSeed();
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(seed));
     return seed;
   }
 
-  function saveLocalFallbackState(nextState) {
-    try {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(nextState));
-    } catch (_) {
-      // Abaikan jika kuota penuh
+  function saveLocalRaw(raw) {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(raw));
+    return enrichLocalState(raw);
+  }
+
+  async function apiRequest(url, options) {
+    if (!useServerApi) {
+      throw new Error('OFFLINE_MODE');
     }
+    const res = await fetch(url, {
+      headers: { 'Content-Type': 'application/json' },
+      ...options
+    });
+    const json = await res.json();
+    if (!res.ok || !json.ok) {
+      throw new Error(json.error || 'Terjadi kesalahan pada server.');
+    }
+    return json.data;
   }
 
-  let state = loadLocalFallbackState();
-  let apiConnected = false;
-  let activeQuickTab = "all";
-  let activeHistoryTab = "all";
-  let posCart = [];
-  let currentModal = null;
-  let lastFocused = null;
-
-  const getProduct = (id) => state.products.find((product) => product.id === id);
-  const batchIsExpired = (batch) => Boolean(batch.expiryAt) && daysUntil(batch.expiryAt) < 0;
-  const availableStock = (product) =>
-    product.batches.reduce((total, batch) => total + (batchIsExpired(batch) ? 0 : batch.qty), 0);
-
-  const stockStatus = (product) => {
-    const stock = availableStock(product);
-    if (product.reorder > 0 && stock <= Math.ceil(product.reorder / 2)) return "critical";
-    if (product.reorder > 0 && stock <= product.reorder) return "reorder";
-    return "safe";
-  };
-
-  const statusLabel = (status) => ({ critical: "Kritis", reorder: "Perlu beli", safe: "Aman" })[status];
-  const statusVerb = (status) => ({ critical: "Beli hari ini", reorder: "Masukkan belanja", safe: "Stok aman" })[status];
-
-  const hasExpiringSoon = (product, maxDays = 7) =>
-    product.batches.some((batch) => batch.qty > 0 && batch.expiryAt && daysUntil(batch.expiryAt) <= maxDays);
-
-  const getExpiringBatches = (onlyAttention = true) =>
-    state.products
-      .flatMap((product) =>
-        product.batches
-          .filter((batch) => batch.qty > 0 && batch.expiryAt)
-          .map((batch) => ({ product, batch, days: daysUntil(batch.expiryAt) }))
-      )
-      .filter((entry) => !onlyAttention || entry.days <= 7)
-      .sort((a, b) => a.days - b.days);
-
-  const getPurchaseItems = () =>
-    state.products
-      .filter((product) => ["critical", "reorder"].includes(stockStatus(product)))
-      .sort((a, b) =>
-        stockStatus(a) === stockStatus(b)
-          ? availableStock(a) - availableStock(b)
-          : stockStatus(a) === "critical"
-            ? -1
-            : 1
-      );
-
-  const formatRelative = (iso) => {
-    const diff = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
-    if (diff < 1) return "baru saja";
-    if (diff === 1) return "1 menit lalu";
-    if (diff < 60) return `${diff} menit lalu`;
-    return `${Math.floor(diff / 60)} jam lalu`;
-  };
-
-  function fefoSort(a, b) {
-    if (a.expiryAt && b.expiryAt) return daysUntil(a.expiryAt) - daysUntil(b.expiryAt);
-    if (a.expiryAt) return -1;
-    if (b.expiryAt) return 1;
-    return new Date(a.receivedAt) - new Date(b.receivedAt);
-  }
-
-  function updateConnectionIndicator(isServer) {
-    apiConnected = isServer;
-    const badge = $("#connectionBadge");
-    const modeLabel = $("#connectionModeLabel");
-    const statusText = $("#connectionStatusText");
-    if (!badge || !modeLabel || !statusText) return;
-    if (isServer) {
-      badge.classList.remove("local-mode");
-      modeLabel.textContent = "SERVER API AKTIF";
-      statusText.textContent = "Database Tersinkron";
+  function updateSyncIndicator(isApi) {
+    const dot = document.getElementById('syncDot');
+    const txt = document.getElementById('syncText');
+    if (isApi) {
+      dot.className = 'status-dot';
+      txt.textContent = 'SERVER API AKTIF';
     } else {
-      badge.classList.add("local-mode");
-      modeLabel.textContent = "MODE LOKAL BROWSER";
-      statusText.textContent = "Penyimpanan Mandiri";
+      dot.className = 'status-dot local';
+      txt.textContent = 'MODE LOKAL BROWSER';
     }
   }
 
-  async function requestApi(url, options = {}) {
-    const response = await fetch(url, {
-      ...options,
-      headers: { "Content-Type": "application/json", ...(options.headers || {}) }
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new Error(payload?.error?.message || "Permintaan tidak dapat diproses server.");
-    }
-    return payload;
-  }
-
-  async function syncInitialData() {
+  async function fetchInitialState() {
     try {
-      const dashboard = await requestApi("/api/dashboard");
-      state = dashboard;
-      updateConnectionIndicator(true);
-      renderAll();
-    } catch (_) {
-      updateConnectionIndicator(false);
-      state = loadLocalFallbackState();
-      renderAll();
+      const data = await apiRequest('/api/state', { method: 'GET' });
+      useServerApi = true;
+      updateSyncIndicator(true);
+      appState = data;
+    } catch (err) {
+      useServerApi = false;
+      updateSyncIndicator(false);
+      appState = enrichLocalState(loadLocalRaw());
     }
+    renderAll();
   }
 
-  // Mesin lokal identik dengan backend untuk mode pratinjau statis Antigravity
-  function executeLocalMutation(action, payload) {
-    const next = JSON.parse(JSON.stringify(state));
-
-    if (action === "createProduct") {
-      const { sku, name, unit, stock, reorder, target, costPrice, sellPrice, perishable } = payload;
-      if (next.products.some((item) => item.sku === sku)) {
-        throw new Error("SKU sudah terdaftar; gunakan kode yang unik.");
-      }
-      const id = sku.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
-      const tones = ["leaf", "yellow", "warm"];
-      next.products.push({
-        id: next.products.some((item) => item.id === id) ? `${id}-${Date.now().toString().slice(-3)}` : id,
-        sku,
-        name,
-        unit,
-        reorder,
-        target,
-        costPrice,
-        sellPrice,
-        perishable,
-        symbol: name.charAt(0).toUpperCase(),
-        tone: tones[next.products.length % tones.length],
-        batches: stock
-          ? [{ id: "STOK-AWAL", qty: stock, receivedAt: todayKey(), expiryAt: null, price: costPrice }]
-          : []
-      });
-    } else if (action === "receiveStock") {
-      const product = next.products.find((item) => item.id === payload.productId);
-      if (!product) throw new Error("Barang tidak ditemukan.");
-      const batch = {
-        id: payload.batch || makeId("IN"),
-        qty: payload.quantity,
-        receivedAt: payload.receivedDate,
-        expiryAt: payload.expiryDate || null,
-        price: payload.price
-      };
-      product.batches.push(batch);
-      if (payload.price > 0) product.costPrice = payload.price;
-      const receipt = makeId("GR");
-      next.events.unshift({
-        id: makeId("E"),
-        kind: "receive",
-        at: "baru saja",
-        timestamp: new Date().toISOString(),
-        product: product.name,
-        quantity: payload.quantity,
-        unit: product.unit,
-        totalAmount: payload.price * payload.quantity,
-        receipt,
-        summary: `${product.name} (+${payload.quantity} ${product.unit}, batch ${batch.id})`
-      });
-      next.lastSync = new Date().toISOString();
-    } else if (action === "posTransaction") {
-      const { receiptId, items } = payload;
-      if (next.receipts.includes(receiptId)) {
-        throw new Error("Nomor nota ini sudah pernah diproses; stok tidak dikurangi dua kali.");
-      }
-      for (const line of items) {
-        const product = next.products.find((item) => item.id === line.productId);
-        if (!product) throw new Error("Barang tidak ditemukan.");
-        const stock = availableStock(product);
-        if (line.quantity > stock) {
-          throw new Error(`Stok ${product.name} tidak mencukupi (tersedia ${stock} ${product.unit}).`);
-        }
-      }
-      let grandTotal = 0;
-      let totalQty = 0;
-      const summaryParts = [];
-      for (const line of items) {
-        const product = next.products.find((item) => item.id === line.productId);
-        let remaining = line.quantity;
-        product.batches
-          .filter((batch) => batch.qty > 0 && !batchIsExpired(batch))
-          .sort(fefoSort)
-          .forEach((batch) => {
-            const used = Math.min(batch.qty, remaining);
-            batch.qty -= used;
-            remaining -= used;
-          });
-        grandTotal += (product.sellPrice || 0) * line.quantity;
-        totalQty += line.quantity;
-        summaryParts.push(`${product.name} (${line.quantity} ${product.unit})`);
-      }
-      next.receipts.push(receiptId);
-      next.events.unshift({
-        id: makeId("E"),
-        kind: "sale",
-        at: "baru saja",
-        timestamp: new Date().toISOString(),
-        product: items.length === 1 ? summaryParts[0].split(" (")[0] : `${items.length} jenis barang`,
-        quantity: totalQty,
-        unit: items.length === 1 ? next.products.find((p) => p.id === items[0].productId).unit : "item",
-        totalAmount: grandTotal,
-        receipt: receiptId,
-        summary: summaryParts.join(", ")
-      });
-      next.lastSync = new Date().toISOString();
-    } else if (action === "disposeBatch") {
-      const product = next.products.find((item) => item.id === payload.productId);
-      if (!product) throw new Error("Barang tidak ditemukan.");
-      const batch = product.batches.find((item) => item.id === payload.batchId && item.qty > 0);
-      if (!batch) throw new Error("Batch tidak ditemukan atau sudah kosong.");
-      const disposedQty = batch.qty;
-      batch.qty = 0;
-      next.events.unshift({
-        id: makeId("E"),
-        kind: "dispose",
-        at: "baru saja",
-        timestamp: new Date().toISOString(),
-        product: product.name,
-        quantity: disposedQty,
-        unit: product.unit,
-        totalAmount: (batch.price || product.costPrice || 0) * disposedQty,
-        receipt: makeId("WO"),
-        summary: `Tarik batch ${batch.id} (${disposedQty} ${product.unit})`
-      });
-      next.lastSync = new Date().toISOString();
-    } else if (action === "resetDemo") {
-      const fresh = createSeedState();
-      saveLocalFallbackState(fresh);
-      return fresh;
-    }
-
-    next.events = next.events.slice(0, 80);
-    saveLocalFallbackState(next);
-    return next;
-  }
-
-  function productSymbol(product) {
-    const tones = { warm: "symbol-warm", yellow: "symbol-yellow", leaf: "" };
-    return `<span class="product-symbol ${tones[product.tone] || ""}">${escapeHtml(product.symbol || product.name.charAt(0))}</span>`;
-  }
-
-  function renderTopAndKpis() {
-    $("#todayLabel").textContent = formatFullDate(todayKey());
-    $("#syncTime").textContent = formatRelative(state.lastSync);
-
-    const totalProducts = state.products.length;
-    const totalUnits = state.products.reduce((sum, product) => sum + availableStock(product), 0);
-    const totalAsset = state.products.reduce(
-      (sum, product) => sum + availableStock(product) * (product.costPrice || 0),
-      0
-    );
-
-    const salesEvents = state.events.filter((event) => event.kind === "sale");
-    const totalSalesRevenue = salesEvents.reduce((sum, event) => sum + (event.totalAmount || 0), 0);
-
-    const purchaseItems = getPurchaseItems();
-    const estimatedRestock = purchaseItems.reduce(
-      (sum, product) => sum + Math.max(0, product.target - availableStock(product)) * (product.costPrice || 0),
-      0
-    );
-
-    $("#kpiTotalProducts").textContent = `${formatNumber(totalProducts)} SKU`;
-    $("#kpiTotalUnits").textContent = `${formatNumber(totalUnits)} unit siap jual`;
-    $("#kpiStockValue").textContent = formatRupiah(totalAsset);
-    $("#kpiSalesRevenue").textContent = formatRupiah(totalSalesRevenue);
-    $("#kpiSalesCount").textContent = `${formatNumber(salesEvents.length)} transaksi tercatat`;
-    $("#kpiRestockCount").textContent = `${formatNumber(purchaseItems.length)} barang`;
-    $("#kpiRestockCost").textContent = `Estimasi ${formatRupiah(estimatedRestock)}`;
-  }
-
-  function renderPriority() {
-    const purchaseItems = getPurchaseItems();
-    const expiryItems = getExpiringBatches(true);
-    const problems = [
-      ...purchaseItems.map((product) => ({
-        type: stockStatus(product),
-        productId: product.id,
-        action: "receive",
-        text: `${product.name} - ${statusVerb(stockStatus(product))}`,
-        meta: `${formatNumber(availableStock(product))}/${formatNumber(product.reorder)} ${product.unit}`
-      })),
-      ...expiryItems.map((entry) => ({
-        type: entry.days < 0 ? "critical" : "warning",
-        productId: entry.product.id,
-        action: "expiry",
-        text: `${entry.product.name} - ${
-          entry.days < 0 ? "sudah kedaluwarsa" : entry.days === 0 ? "kedaluwarsa hari ini" : `${entry.days} hari lagi`
-        }`,
-        meta: `batch ${entry.batch.id}`
-      }))
-    ];
-
-    $("#priorityCount").textContent = problems.length;
-    $("#priorityList").innerHTML = problems.length
-      ? problems
-          .slice(0, 4)
-          .map(
-            (item) =>
-              `<button type="button" class="priority-item ${item.type}" data-priority-action="${item.action}" data-product-id="${escapeHtml(item.productId)}"><i></i><span>${escapeHtml(item.text)}</span><small>${escapeHtml(item.meta)}</small></button>`
-          )
-          .join("")
-      : `<div class="priority-item safe"><i></i><span>Semua rak dalam kondisi aman dan terkendali.</span><small>stabil</small></div>`;
-
-    const noticeText = [];
-    if (purchaseItems.length) noticeText.push(`${purchaseItems.length} barang perlu masuk daftar belanja`);
-    if (expiryItems.length) noticeText.push(`${expiryItems.length} batch perlu perhatian tanggal kedaluwarsa`);
-    $("#noticeLead").textContent = noticeText.length ? "Perlu perhatian:" : "Kondisi stabil:";
-    $("#noticeText").textContent = noticeText.length
-      ? `${noticeText.join(" dan ")}.`
-      : "Seluruh stok dan masa simpan batch berada dalam batas aman.";
-    const noticeLabel = $("#noticeAction span");
-    if (noticeLabel) noticeLabel.textContent = purchaseItems.length ? "Tinjau daftar belanja" : "Lihat rak stok";
-    $("#noticeAction").dataset.target = purchaseItems.length ? "purchase" : "stock";
-  }
-
-  function renderExpiryPanel() {
-    const nearest = getExpiringBatches(false)[0];
-    if (!nearest) {
-      $("#nearestExpiryDays").textContent = "Aman";
-      $("#nearestExpiryProduct").textContent = "Tidak ada batch mendekati kedaluwarsa.";
-      $("#expiryNote").textContent = "Produk dengan masa simpan akan dipantau otomatis saat barang diterima.";
-      return;
-    }
-    const daysText = nearest.days < 0 ? "Lewat" : nearest.days === 0 ? "Hari ini" : nearest.days;
-    $("#nearestExpiryDays").textContent = daysText;
-    $("#nearestExpiryProduct").textContent = `${nearest.product.name} (batch ${nearest.batch.id})`;
-    $("#expiryNote").textContent =
-      nearest.days < 0
-        ? `Batch ${nearest.batch.id} sudah melewati tanggal kedaluwarsa. Segera tarik dari rak penjualan.`
-        : nearest.days <= 7
-          ? `Sisa ${nearest.days === 0 ? "hari ini" : `${nearest.days} hari`}. Kasir otomatis memotong batch ini lebih dulu.`
-          : "Batch masih aman dan tetap dipantau menggunakan urutan FEFO.";
-  }
-
-  function renderInventory() {
-    const query = $("#searchItems").value.trim().toLowerCase();
-    const sortBy = $("#sortOrder").value;
-
-    let filtered = state.products.filter((product) => {
-      const matchesQuery =
-        !query || product.name.toLowerCase().includes(query) || product.sku.toLowerCase().includes(query);
-      if (!matchesQuery) return false;
-      if (activeQuickTab === "all") return true;
-      if (activeQuickTab === "expiring") return hasExpiringSoon(product, 7);
-      return stockStatus(product) === activeQuickTab;
+  function switchTab(tabName) {
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tabName);
     });
-
-    const rank = { critical: 0, reorder: 1, safe: 2 };
-    filtered = [...filtered].sort((a, b) => {
-      if (sortBy === "name") return a.name.localeCompare(b.name, "id");
-      if (sortBy === "stock-asc") return availableStock(a) - availableStock(b);
-      if (sortBy === "stock-desc") return availableStock(b) - availableStock(a);
-      return rank[stockStatus(a)] - rank[stockStatus(b)] || availableStock(a) - availableStock(b);
+    document.querySelectorAll('.tab-panel').forEach((panel) => {
+      panel.classList.toggle('active', panel.id === 'tab-' + tabName);
     });
-
-    $("#itemCount").textContent = `${filtered.length} barang`;
-    $("#inventoryRows").innerHTML = filtered
-      .map((product) => {
-        const stock = availableStock(product);
-        const status = stockStatus(product);
-        const capacity = Math.max(product.target, product.reorder, 1);
-        const segments = 10;
-        const filled = Math.max(0, Math.min(segments, Math.round((stock / capacity) * segments)));
-        const firstBatch = product.batches
-          .filter((batch) => batch.qty > 0 && batch.expiryAt)
-          .sort((a, b) => daysUntil(a.expiryAt) - daysUntil(b.expiryAt))[0];
-
-        const expiryLabel = firstBatch
-          ? (() => {
-              const days = daysUntil(firstBatch.expiryAt);
-              const urgency = days <= 2 ? "danger" : days <= 7 ? "warning" : "";
-              const text =
-                days < 0 ? "Sudah kedaluwarsa" : days === 0 ? "Habis hari ini" : `${days} hari lagi`;
-              return `<span class="expiry-label ${urgency}"><i></i>${text}</span>`;
-            })()
-          : '<span class="expiry-label"><i></i>Tidak dibatasi</span>';
-
-        return `<tr>
-          <td>
-            <div class="product-cell">
-              ${productSymbol(product)}
-              <div>
-                <span class="product-name">${escapeHtml(product.name)}</span>
-                <span class="product-sku">${escapeHtml(product.sku)}</span>
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="stock-rail">
-              <div class="stock-topline">
-                <strong>${formatNumber(stock)}</strong>
-                <small>${escapeHtml(product.unit)}</small>
-              </div>
-              <div class="rack-line ${status}">
-                ${Array.from({ length: segments }, (_, idx) => `<b class="${idx < filled ? "filled" : ""}"></b>`).join("")}
-              </div>
-            </div>
-          </td>
-          <td>
-            <div class="reorder-cell">
-              <b>Min ${formatNumber(product.reorder)} ${escapeHtml(product.unit)} &bull; ${statusLabel(status)}</b>
-              Jual ${formatRupiah(product.sellPrice || 0)}
-            </div>
-          </td>
-          <td>
-            <div class="batch-cell">
-              ${firstBatch ? `<span class="batch-code">Batch ${escapeHtml(firstBatch.id)}</span>` : '<span class="batch-code">Non-batch</span>'}
-              ${expiryLabel}
-            </div>
-          </td>
-          <td>
-            <div class="row-actions">
-              <button class="mini-action-btn" type="button" data-quick-receive="${escapeHtml(product.id)}" title="Tambah stok barang ini">+ Stok</button>
-              <button class="detail-button" type="button" data-detail="${escapeHtml(product.id)}">
-                <span>Rincian</span>
-                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
-              </button>
-            </div>
-          </td>
-        </tr>`;
-      })
-      .join("");
-
-    $("#emptyStock").hidden = filtered.length > 0;
-  }
-
-  function renderHealth() {
-    const counts = { safe: 0, reorder: 0, critical: 0 };
-    state.products.forEach((product) => {
-      counts[stockStatus(product)] += 1;
-    });
-    const expiring = getExpiringBatches(true).length;
-    const score = Math.max(0, Math.min(100, 100 - counts.critical * 16 - counts.reorder * 8 - expiring * 4));
-    $("#healthScore").textContent = score;
-    $(".health-meter").style.setProperty("--score", score);
-    $("#healthText").textContent =
-      score >= 82
-        ? "Warung siap melayani pelanggan hari ini."
-        : score >= 60
-          ? "Ada beberapa rak yang perlu segera diisi ulang."
-          : "Prioritaskan belanja stok dan rotasi batch.";
-    $("#healthLegend").innerHTML = `
-      <li><i></i>${counts.safe} rak aman</li>
-      <li><i class="warn"></i>${counts.reorder} perlu beli</li>
-      <li><i class="danger"></i>${counts.critical} kritis</li>`;
-  }
-
-  function renderEvents() {
-    $("#activityFeed").innerHTML = state.events
-      .slice(0, 4)
-      .map((event) => {
-        const itemClass = event.kind === "receive" ? "incoming" : event.kind === "dispose" ? "dispose" : "";
-        const prefix =
-          event.kind === "sale"
-            ? "Kasir menjual"
-            : event.kind === "dispose"
-              ? "Tarik kedaluwarsa"
-              : "Barang masuk";
-        const detailText = event.summary || `${event.product} (${formatNumber(event.quantity)} ${event.unit})`;
-        return `<li class="${itemClass}">
-          <time>${escapeHtml(event.at)} &bull; ${escapeHtml(event.receipt)}</time>
-          <p>${prefix}: <span>${escapeHtml(detailText)}</span></p>
-        </li>`;
-      })
-      .join("");
-  }
-
-  function renderSelects() {
-    const selectedReceive = $("#receiveProduct").value;
-    const selectedPos = $("#posProduct").value;
-    const sorted = [...state.products].sort((a, b) => a.name.localeCompare(b.name, "id"));
-
-    $("#receiveProduct").innerHTML =
-      '<option value="">Pilih barang...</option>' +
-      sorted
-        .map(
-          (product) =>
-            `<option value="${escapeHtml(product.id)}">${escapeHtml(product.name)} (${escapeHtml(product.sku)})</option>`
-        )
-        .join("");
-
-    $("#posProduct").innerHTML =
-      '<option value="">Pilih barang untuk dijual...</option>' +
-      sorted
-        .map(
-          (product) =>
-            `<option value="${escapeHtml(product.id)}">${escapeHtml(product.name)} - Stok ${formatNumber(availableStock(product))} ${escapeHtml(product.unit)} (${formatRupiah(product.sellPrice || 0)})</option>`
-        )
-        .join("");
-
-    if (getProduct(selectedReceive)) $("#receiveProduct").value = selectedReceive;
-    if (getProduct(selectedPos)) $("#posProduct").value = selectedPos;
-    updateReceiveProductMeta();
-    updatePosProductMeta();
-  }
-
-  function renderCounts() {
-    $("#navPurchaseCount").textContent = getPurchaseItems().length;
-    $("#navExpiryCount").textContent = getExpiringBatches(true).length;
   }
 
   function renderAll() {
-    renderTopAndKpis();
-    renderPriority();
-    renderExpiryPanel();
-    renderInventory();
-    renderHealth();
-    renderEvents();
-    renderSelects();
-    renderCounts();
-  }
+    if (!appState) return;
+    const nowText = new Date().toLocaleDateString('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+    document.getElementById('headerDate').textContent = `${nowText} - Fokus Pengendalian Stok Fisik & FEFO`;
 
-  function updateReceiveProductMeta() {
-    const product = getProduct($("#receiveProduct").value);
-    $("#receiveUnit").textContent = product?.unit || "pcs";
-    if (product && !$("#receivePrice").value) {
-      $("#receivePrice").value = product.costPrice || 0;
-    }
-    const field = $("#expiryField");
-    const label = $("label[for='receiveExpiry']", field);
-    label.innerHTML = product?.perishable
-      ? 'Kedaluwarsa <span aria-hidden="true">*</span>'
-      : 'Kedaluwarsa <span class="optional-label">opsional</span>';
-  }
+    // KPI Cards
+    const s = appState.summary;
+    document.getElementById('kpiSku').textContent = s.totalSkus;
+    document.getElementById('kpiUnits').textContent = s.totalGoodUnits;
+    document.getElementById('kpiReorder').textContent = s.reorderCount;
+    const totalExpiryIssue = s.expiredCount + s.expiringSoonCount;
+    document.getElementById('kpiExpiry').textContent = totalExpiryIssue;
+    document.getElementById('kpiExpiryNote').textContent = `${s.expiredCount} kedaluwarsa, ${s.expiringSoonCount} kritis (<= 14 hari)`;
 
-  function updatePosProductMeta() {
-    const product = getProduct($("#posProduct").value);
-    $("#posUnit").textContent = product?.unit || "pcs";
-    if (!product) {
-      $("#posStockHint").textContent = "Pilih barang untuk melihat stok siap jual.";
-      return;
-    }
-    const alreadyInCart = posCart.find((item) => item.productId === product.id)?.quantity || 0;
-    const remaining = Math.max(0, availableStock(product) - alreadyInCart);
-    $("#posStockHint").textContent = `Sisa stok tersedia: ${formatNumber(remaining)} ${product.unit} | Harga: ${formatRupiah(product.sellPrice || 0)}`;
-  }
+    document.getElementById('badgeReorder').textContent = s.reorderCount;
+    document.getElementById('badgeExpiry').textContent = totalExpiryIssue;
 
-  function generateNextReceiptCode() {
-    const stamp = todayKey().replaceAll("-", "");
-    const seq = String(state.receipts.length + 1).padStart(3, "0");
-    return `POS-${stamp}-${seq}`;
-  }
-
-  function renderPosCart() {
-    const listEl = $("#posCartList");
-    if (!posCart.length) {
-      listEl.innerHTML = '<p class="pos-cart-empty">Belum ada barang di keranjang nota. Pilih barang di atas lalu klik Tambah.</p>';
-      $("#posGrandTotal").textContent = "Rp 0";
-      $("#posChangeAmount").textContent = "Rp 0";
-      return;
-    }
-
-    let grandTotal = 0;
-    listEl.innerHTML = posCart
-      .map((item, idx) => {
-        const product = getProduct(item.productId);
-        if (!product) return "";
-        const subtotal = (product.sellPrice || 0) * item.quantity;
-        grandTotal += subtotal;
-        return `<div class="pos-cart-item">
-          <div>
-            <strong>${escapeHtml(product.name)}</strong>
-            <small>${formatRupiah(product.sellPrice || 0)} x ${item.quantity} ${escapeHtml(product.unit)}</small>
-          </div>
-          <div class="cart-stepper">
-            <button type="button" data-cart-dec="${idx}" aria-label="Kurangi jumlah">-</button>
-            <span>${item.quantity}</span>
-            <button type="button" data-cart-inc="${idx}" aria-label="Tambah jumlah">+</button>
-          </div>
-          <span class="cart-subtotal">${formatRupiah(subtotal)}</span>
-          <button type="button" class="cart-remove" data-cart-del="${idx}">Hapus</button>
-        </div>`;
-      })
-      .join("");
-
-    $("#posGrandTotal").textContent = formatRupiah(grandTotal);
-    const cashPaid = Number($("#posCashPaid").value) || 0;
-    const change = cashPaid > 0 ? cashPaid - grandTotal : 0;
-    $("#posChangeAmount").textContent = change >= 0 ? formatRupiah(change) : `Kurang ${formatRupiah(Math.abs(change))}`;
-  }
-
-  function addItemToPosCart() {
-    const errorEl = $('[data-error-for="posCart"]');
-    if (errorEl) errorEl.textContent = "";
-
-    const product = getProduct($("#posProduct").value);
-    const qty = Number($("#posQuantity").value);
-
-    if (!product) {
-      if (errorEl) errorEl.textContent = "Pilih barang terlebih dahulu sebelum menambah ke keranjang.";
-      return;
-    }
-    if (!Number.isInteger(qty) || qty <= 0) {
-      if (errorEl) errorEl.textContent = "Jumlah penjualan harus bilangan bulat lebih dari 0.";
-      return;
-    }
-
-    const existing = posCart.find((item) => item.productId === product.id);
-    const currentInCart = existing ? existing.quantity : 0;
-    const stock = availableStock(product);
-
-    if (currentInCart + qty > stock) {
-      if (errorEl) {
-        errorEl.textContent = `Stok ${product.name} tidak mencukupi. Maksimal tersedia: ${formatNumber(stock)} ${product.unit}.`;
-      }
-      return;
-    }
-
-    if (existing) {
-      existing.quantity += qty;
+    // Alert Banner
+    const banner = document.getElementById('topAlertBanner');
+    const bannerText = document.getElementById('topAlertText');
+    const bannerBtn = document.getElementById('btnBannerAction');
+    if (s.expiredCount > 0) {
+      banner.style.display = 'flex';
+      bannerText.textContent = `Perhatian: Terdapat ${s.expiredCount} batch kedaluwarsa yang wajib ditarik dari rak Toko Firdaus.`;
+      bannerBtn.onclick = () => switchTab('kedaluwarsa');
+    } else if (s.reorderCount > 0) {
+      banner.style.display = 'flex';
+      bannerText.textContent = `Perlu tindakan: ${s.reorderCount} barang berada di bawah batas stok minimum.`;
+      bannerBtn.onclick = () => switchTab('belanja');
     } else {
-      posCart.push({ productId: product.id, quantity: qty });
+      banner.style.display = 'none';
     }
 
-    $("#posQuantity").value = "1";
-    updatePosProductMeta();
-    renderPosCart();
+    renderDashboardTab();
+    renderStockAndBatchesTab();
+    renderOutboundTab();
+    renderStockCardTab();
+    renderOpnameTab();
+    renderReorderTab();
+    renderExpiryTab();
+    populateModalSelects();
   }
 
-  function renderPurchaseList() {
-    const items = getPurchaseItems();
-    const totalUnits = items.reduce((sum, product) => sum + Math.max(0, product.target - availableStock(product)), 0);
-    const totalCost = items.reduce(
-      (sum, product) => sum + Math.max(0, product.target - availableStock(product)) * (product.costPrice || 0),
-      0
-    );
+  function renderDashboardTab() {
+    const priorityList = document.getElementById('priorityList');
+    priorityList.innerHTML = '';
 
-    $("#purchaseSummary").innerHTML = items.length
-      ? `<strong>${items.length}</strong><p>barang perlu dibeli (${formatNumber(totalUnits)} unit)<small>Estimasi total modal kulakan: ${formatRupiah(totalCost)}</small></p>`
-      : `<strong>0</strong><p>barang perlu dibeli<small>Semua stok telah melewati batas minimum.</small></p>`;
-
-    $("#purchaseList").innerHTML = items.length
-      ? items
-          .map((product) => {
-            const suggested = Math.max(0, product.target - availableStock(product));
-            const est = suggested * (product.costPrice || 0);
-            return `<label class="purchase-row">
-              <input class="purchase-toggle" type="checkbox" checked data-purchase="${escapeHtml(product.id)}" />
-              <span>
-                <strong>${escapeHtml(product.name)}</strong>
-                <small>Sisa ${formatNumber(availableStock(product))} &bull; Target ${formatNumber(product.target)} ${escapeHtml(product.unit)} &bull; Est. ${formatRupiah(est)}</small>
-              </span>
-              <span class="purchase-quantity">+${formatNumber(suggested)} ${escapeHtml(product.unit)}</span>
-            </label>`;
-          })
-          .join("")
-      : '<p style="margin:10px 0;color:#69736d;font-size:12px">Tidak ada rekomendasi belanja saat ini.</p>';
-  }
-
-  function renderExpiryList() {
-    const items = getExpiringBatches(false);
-    $("#expiryList").innerHTML = items.length
-      ? items
-          .map(({ product, batch, days }) => {
-            const isExp = days < 0;
-            const action = isExp
-              ? "Sudah kedaluwarsa - wajib tarik"
-              : days <= 1
-                ? "Prioritaskan di depan kasir"
-                : days <= 7
-                  ? "Utamakan penjualan"
-                  : "Pantau rutin (FEFO)";
-            const badgeText = isExp ? "EXP" : days === 0 ? "H-0" : `${days}h`;
-            return `<div class="expiry-row ${isExp ? "expired-row" : ""}">
-              <span class="days">${badgeText}</span>
-              <div>
-                <strong>${escapeHtml(product.name)}</strong>
-                <small>Batch ${escapeHtml(batch.id)} &bull; ${formatNumber(batch.qty)} ${escapeHtml(product.unit)} &bull; Exp ${formatDate(batch.expiryAt)}</small>
-              </div>
-              <div class="expiry-right">
-                <span class="expiry-action">${action}</span>
-                <button type="button" class="button button-danger-soft" style="min-height:28px;padding:4px 9px;font-size:10px" data-dispose-product="${escapeHtml(product.id)}" data-dispose-batch="${escapeHtml(batch.id)}">Tarik dari rak</button>
-              </div>
-            </div>`;
-          })
-          .join("")
-      : '<p style="margin:10px 0;color:#69736d;font-size:12px">Belum ada batch aktif yang memiliki tanggal kedaluwarsa.</p>';
-  }
-
-  function renderFullHistory() {
-    const filtered = state.events.filter(
-      (event) => activeHistoryTab === "all" || event.kind === activeHistoryTab
-    );
-    const listEl = $("#historyFullList");
-    if (!filtered.length) {
-      listEl.innerHTML = '<p style="margin:14px 0;color:#69736d;font-size:12px;text-align:center">Belum ada catatan pada kategori aktivitas ini.</p>';
-      return;
-    }
-    listEl.innerHTML = filtered
-      .map((event) => {
-        const label =
-          event.kind === "sale"
-            ? "PENJUALAN KASIR"
-            : event.kind === "dispose"
-              ? "PENARIKAN BATCH"
-              : "PENERIMAAN STOK";
-        return `<div class="history-card">
-          <div>
-            <span class="history-badge ${event.kind}">${label}</span>
-            <strong>${escapeHtml(event.summary || event.product)}</strong>
-            <small>Nota/Ref: ${escapeHtml(event.receipt)} &bull; Waktu: ${escapeHtml(event.at)}</small>
-          </div>
-          <span class="history-amount">${formatRupiah(event.totalAmount || 0)}</span>
-        </div>`;
-      })
-      .join("");
-  }
-
-  function renderDetail(product) {
-    const status = stockStatus(product);
-    const batches = product.batches
-      .filter((batch) => batch.qty > 0)
-      .sort((a, b) => {
-        if (!a.expiryAt) return 1;
-        if (!b.expiryAt) return -1;
-        return daysUntil(a.expiryAt) - daysUntil(b.expiryAt);
+    const items = [];
+    appState.batches
+      .filter((b) => b.expiryStatus === 'EXPIRED')
+      .forEach((b) => {
+        items.push({
+          label: `[KEDALUWARSA] ${b.productName} - Batch ${b.batchCode}`,
+          meta: `${b.remainingQty} ${b.unit} (Wajib Write-Off)`,
+          badgeClass: 'badge-danger',
+          tab: 'kedaluwarsa'
+        });
       });
 
-    $("#detailContent").innerHTML = `
-      <p class="detail-kicker">RINCIAN RAK &bull; SATUAN ${escapeHtml(product.unit.toUpperCase())}</p>
-      <h2 id="detailTitle" class="detail-title">${escapeHtml(product.name)}</h2>
-      <p class="detail-sku">${escapeHtml(product.sku)} &bull; Modal ${formatRupiah(product.costPrice || 0)} &bull; Jual ${formatRupiah(product.sellPrice || 0)}</p>
-      <span class="detail-status ${status}">${statusLabel(status)} &bull; ${statusVerb(status)}</span>
-      <div class="detail-stat-grid">
-        <div class="detail-stat"><small>SIAP JUAL</small><strong>${formatNumber(availableStock(product))}</strong></div>
-        <div class="detail-stat"><small>BATAS BELI</small><strong>${formatNumber(product.reorder)}</strong></div>
-        <div class="detail-stat"><small>TARGET</small><strong>${formatNumber(product.target)}</strong></div>
-      </div>
-      <p class="detail-section-title">BATCH TERSIMPAN ${product.perishable ? "(URUTAN FEFO)" : ""}</p>
-      ${
-        batches.length
-          ? batches
-              .map((batch) => {
-                const days = batch.expiryAt ? daysUntil(batch.expiryAt) : null;
-                const label =
-                  days === null
-                    ? "Tidak dibatasi"
-                    : days < 0
-                      ? "Kedaluwarsa"
-                      : days === 0
-                        ? "Hari ini"
-                        : `${days} hari lagi`;
-                const warning = days !== null && days <= 7 ? "warn" : "";
-                return `<div class="detail-batch">
-                  <div>
-                    <strong>Batch ${escapeHtml(batch.id)}</strong>
-                    <small>${formatNumber(batch.qty)} ${escapeHtml(product.unit)} &bull; masuk ${formatDate(batch.receivedAt)}</small>
-                  </div>
-                  <span class="${warning}">${label}</span>
-                </div>`;
-              })
-              .join("")
-          : '<p style="color:#69736d;font-size:11px">Belum ada batch dengan stok tersedia.</p>'
-      }
-      <div class="form-actions" style="margin-top:14px">
-        <button type="button" class="button button-outline" data-quick-receive="${escapeHtml(product.id)}">+ Terima stok baru</button>
-      </div>
-    `;
-  }
+    appState.products
+      .filter((p) => p.needsReorder)
+      .forEach((p) => {
+        items.push({
+          label: `[STOK MENIPIS] ${p.name}`,
+          meta: `Sisa ${p.goodStock} / min ${p.minStock} ${p.unit}`,
+          badgeClass: 'badge-warn',
+          tab: 'belanja'
+        });
+      });
 
-  function showToast(title, message, type = "success") {
-    const toast = document.createElement("div");
-    toast.className = `toast ${type === "error" ? "error" : ""}`;
-    toast.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 8v4m0 4h.01"/><path d="M10.3 4.7 3.9 16a2 2 0 0 0 1.7 3h12.8a2 2 0 0 0 1.7-3L13.7 4.7a2 2 0 0 0-3.4 0Z"/></svg><div><strong>${escapeHtml(title)}</strong><p>${escapeHtml(message)}</p></div>`;
-    $("#toastRegion").append(toast);
-    window.setTimeout(() => toast.remove(), 4300);
-  }
-
-  function openModal(id, trigger, presetProductId = null) {
-    const modal = $(`[data-modal="${id}"]`);
-    if (!modal) return;
-    lastFocused = trigger || document.activeElement;
-
-    if (id === "purchase") renderPurchaseList();
-    if (id === "expiry") renderExpiryList();
-    if (id === "history") renderFullHistory();
-    if (id === "receive") {
-      $("#receiveDate").value = todayKey();
-      $("#receiveExpiry").min = todayKey();
-      if (presetProductId) {
-        $("#receiveProduct").value = presetProductId;
-        $("#receivePrice").value = "";
-        updateReceiveProductMeta();
-      }
-    }
-    if (id === "pos") {
-      if (!$("#receiptId").value) $("#receiptId").value = generateNextReceiptCode();
-      renderPosCart();
-      updatePosProductMeta();
+    if (items.length === 0) {
+      priorityList.innerHTML = '<li class="priority-item"><span>Seluruh stok dan masa edar barang dalam kondisi terkendali.</span><span class="badge badge-green">Aman</span></li>';
+    } else {
+      items.slice(0, 6).forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'priority-item';
+        li.style.cursor = 'pointer';
+        li.innerHTML = `<span>${item.label}</span><span class="badge ${item.badgeClass}">${item.meta}</span>`;
+        li.onclick = () => switchTab(item.tab);
+        priorityList.appendChild(li);
+      });
     }
 
-    modal.hidden = false;
-    $("#modalBackdrop").hidden = false;
-    currentModal = modal;
-    window.setTimeout(() => {
-      const focusable = $("input, select, button", modal);
-      focusable?.focus();
-    }, 0);
-  }
+    // Hero FEFO Card
+    const activeValidBatches = appState.batches
+      .filter((b) => b.status === 'ACTIVE' && b.remainingQty > 0 && b.daysLeft >= 0)
+      .sort((a, b) => a.daysLeft - b.daysLeft);
 
-  function closeModal() {
-    if (!currentModal) return;
-    currentModal.hidden = true;
-    $("#modalBackdrop").hidden = true;
-    currentModal = null;
-    lastFocused?.focus?.();
-  }
+    if (activeValidBatches.length > 0) {
+      const top = activeValidBatches[0];
+      document.getElementById('heroFefoDays').textContent = `${top.daysLeft} hari lagi`;
+      document.getElementById('heroFefoItem').textContent = `${top.productName} (${top.batchCode})`;
+      document.getElementById('heroFefoDesc').textContent = `Sisa ${top.remainingQty} ${top.unit} - Kadaluwarsa ${top.expiryDate}. Diprioritaskan pertama pada modul Barang Keluar FEFO.`;
+    } else {
+      document.getElementById('heroFefoDays').textContent = '0 batch';
+      document.getElementById('heroFefoItem').textContent = 'Tidak ada batch aktif';
+    }
 
-  function clearErrors(form) {
-    $$(".field-error", form).forEach((element) => {
-      element.textContent = "";
+    // Recent Movements
+    const tbody = document.getElementById('recentMovementsBody');
+    tbody.innerHTML = '';
+    appState.stockCards.slice(0, 5).forEach((m) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${formatDateTimeIndo(m.date)}</td>
+        <td><strong>${m.docRef}</strong></td>
+        <td>${m.productName}</td>
+        <td>${renderMovementBadge(m.type)}</td>
+        <td>${m.batchCode}</td>
+        <td>${m.qtyIn > 0 ? '+' + m.qtyIn : '-'}</td>
+        <td>${m.qtyOut > 0 ? '-' + m.qtyOut : '-'}</td>
+        <td><strong>${m.balanceAfter}</strong></td>
+      `;
+      tbody.appendChild(tr);
     });
-    $$(".invalid", form).forEach((element) => element.classList.remove("invalid"));
   }
 
-  function setError(id, message) {
-    const input = $(`#${id}`);
-    const field = $(`[data-error-for="${id}"]`);
-    input?.classList.add("invalid");
-    if (field) field.textContent = message;
+  function renderMovementBadge(type) {
+    if (type === 'MASUK') return '<span class="badge badge-green">MASUK</span>';
+    if (type === 'KELUAR_FEFO') return '<span class="badge badge-warn">KELUAR FEFO</span>';
+    if (type === 'WRITE_OFF') return '<span class="badge badge-danger">WRITE-OFF</span>';
+    return '<span class="badge badge-neutral">' + type + '</span>';
   }
 
-  function validInteger(value) {
-    return Number.isInteger(Number(value)) && Number(value) >= 0;
+  function renderStockAndBatchesTab() {
+    const catSelect = document.getElementById('filterCategorySelect');
+    const prevCat = catSelect.value;
+    const categories = Array.from(new Set(appState.products.map((p) => p.category)));
+    catSelect.innerHTML = '<option value="ALL">Semua Kategori</option>' +
+      categories.map((c) => `<option value="${c}">${c}</option>`).join('');
+    if (categories.includes(prevCat)) catSelect.value = prevCat;
+
+    const query = document.getElementById('searchProductInput').value.trim().toLowerCase();
+    const catFilter = catSelect.value;
+    const statusFilter = document.getElementById('filterStockStatusSelect').value;
+
+    const filtered = appState.products.filter((p) => {
+      const matchText =
+        p.name.toLowerCase().includes(query) ||
+        p.sku.toLowerCase().includes(query) ||
+        p.supplier.toLowerCase().includes(query);
+      const matchCat = catFilter === 'ALL' || p.category === catFilter;
+      const matchStatus =
+        statusFilter === 'ALL' ||
+        (statusFilter === 'LOW' && p.needsReorder) ||
+        (statusFilter === 'SAFE' && !p.needsReorder);
+      return matchText && matchCat && matchStatus;
+    });
+
+    const tbody = document.getElementById('productTableBody');
+    tbody.innerHTML = '';
+    filtered.forEach((p) => {
+      const tr = document.createElement('tr');
+      const statusBadge = p.needsReorder
+        ? '<span class="badge badge-warn">Perlu Belanja</span>'
+        : '<span class="badge badge-green">Stok Aman</span>';
+      const expNote = p.expiredStock > 0
+        ? `<br><small style="color: var(--accent-terracotta); font-weight: 700;">+${p.expiredStock} ${p.unit} kedaluwarsa</small>`
+        : '';
+      tr.innerHTML = `
+        <td><strong>${p.sku}</strong></td>
+        <td><strong>${p.name}</strong>${expNote}</td>
+        <td>${p.category}<br><small style="color: var(--text-secondary);">${p.supplier}</small></td>
+        <td><strong>${p.goodStock} ${p.unit}</strong></td>
+        <td>${p.minStock} / ${p.idealStock} ${p.unit}</td>
+        <td>${p.nearestExpiry || '-'}</td>
+        <td>${statusBadge}</td>
+        <td>
+          <button class="btn btn-outline btn-sm" data-card-sku="${p.id}" type="button">Kartu Stok</button>
+          <button class="btn btn-dark btn-sm" data-recv-sku="${p.id}" type="button">+ Masuk</button>
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll('[data-card-sku]').forEach((btn) => {
+      btn.onclick = () => {
+        document.getElementById('stockCardProductSelect').value = btn.dataset.cardSku;
+        renderStockCardTab();
+        switchTab('kartu');
+      };
+    });
+
+    tbody.querySelectorAll('[data-recv-sku]').forEach((btn) => {
+      btn.onclick = () => openReceiveModal(btn.dataset.recvSku);
+    });
+
+    // All active batches sorted by expiry date (FEFO order)
+    const batchBody = document.getElementById('allBatchesTableBody');
+    batchBody.innerHTML = '';
+    const activeBatches = appState.batches
+      .filter((b) => b.status === 'ACTIVE' && b.remainingQty > 0)
+      .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
+
+    activeBatches.forEach((b) => {
+      let badge = '<span class="badge badge-green">Aman</span>';
+      let timeText = `${b.daysLeft} hari lagi`;
+      if (b.daysLeft < 0) {
+        badge = '<span class="badge badge-danger">Kedaluwarsa</span>';
+        timeText = `Lewat ${Math.abs(b.daysLeft)} hari`;
+      } else if (b.daysLeft <= 14) {
+        badge = '<span class="badge badge-warn">Prioritas FEFO</span>';
+      }
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${b.batchCode}</strong></td>
+        <td>${b.productName}</td>
+        <td>${b.docRef}</td>
+        <td>${b.expiryDate}</td>
+        <td>${timeText}</td>
+        <td><strong>${b.remainingQty} ${b.unit}</strong></td>
+        <td>${badge}</td>
+      `;
+      batchBody.appendChild(tr);
+    });
   }
 
-  async function submitReceiveStock(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    clearErrors(form);
-
-    const product = getProduct($("#receiveProduct").value);
-    const quantity = Number($("#receiveQuantity").value);
-    const priceRaw = $("#receivePrice").value;
-    const price = priceRaw === "" ? product?.costPrice || 0 : Number(priceRaw);
-    const receivedDate = $("#receiveDate").value;
-    const expiryDate = $("#receiveExpiry").value;
-    const batchId = $("#receiveBatch").value.trim().toUpperCase();
-
-    let invalid = false;
-    if (!product) {
-      setError("receiveProduct", "Pilih barang yang akan diterima.");
-      invalid = true;
-    }
-    if (!Number.isInteger(quantity) || quantity <= 0) {
-      setError("receiveQuantity", "Jumlah masuk harus bilangan bulat lebih dari 0.");
-      invalid = true;
-    }
-    if (!Number.isFinite(price) || price < 0) {
-      setError("receivePrice", "Harga modal tidak boleh negatif.");
-      invalid = true;
-    }
-    if (!receivedDate || Number.isNaN(startOfDay(receivedDate).getTime())) {
-      setError("receiveDate", "Tanggal penerimaan wajib diisi.");
-      invalid = true;
-    }
-    if (product?.perishable && !expiryDate) {
-      setError("receiveExpiry", "Produk ini wajib memiliki tanggal kedaluwarsa.");
-      invalid = true;
-    }
-    if (expiryDate && receivedDate && startOfDay(expiryDate) <= startOfDay(receivedDate)) {
-      setError("receiveExpiry", "Tanggal kedaluwarsa harus setelah tanggal penerimaan.");
-      invalid = true;
-    }
-    if (batchId && !/^[A-Z0-9-]{1,24}$/.test(batchId)) {
-      setError("receiveBatch", "Nomor batch hanya boleh huruf A-Z, angka 0-9, dan tanda hubung (-).");
-      invalid = true;
-    }
-    if (product?.perishable && !batchId) {
-      setError("receiveBatch", "Nomor batch wajib diisi untuk produk dengan masa kedaluwarsa.");
-      invalid = true;
+  function renderOutboundTab() {
+    const docInput = document.getElementById('outDocNumber');
+    if (!docInput.value) {
+      const nextNum = String(appState.outboundRecords.length + 1).padStart(4, '0');
+      docInput.value = `BK-TF-${nextNum}`;
     }
 
-    if (invalid) {
-      showToast("Penerimaan belum dicatat", "Periksa kolom yang ditandai merah.", "error");
+    const container = document.getElementById('outboundItemsContainer');
+    if (container.children.length === 0) {
+      addOutboundRow();
+    } else {
+      // Refresh options while preserving selections
+      Array.from(container.children).forEach((row) => {
+        const sel = row.querySelector('select');
+        const prev = sel.value;
+        sel.innerHTML = buildProductOptionHtml();
+        if (prev) sel.value = prev;
+      });
+      updateFefoPreview();
+    }
+
+    // Outbound History
+    const histBox = document.getElementById('outboundHistoryList');
+    histBox.innerHTML = '';
+    if (appState.outboundRecords.length === 0) {
+      histBox.innerHTML = '<p style="color: var(--text-secondary); font-size: 0.9rem;">Belum ada dokumen barang keluar.</p>';
       return;
     }
 
-    const reqBody = {
-      productId: product.id,
-      quantity,
-      price: Math.round(price),
-      receivedDate,
-      expiryDate: expiryDate || null,
-      batch: batchId || null
+    appState.outboundRecords.forEach((rec) => {
+      const div = document.createElement('div');
+      div.style.border = '1px solid var(--border-subtle)';
+      div.style.borderRadius = '10px';
+      div.style.padding = '14px';
+      div.style.background = '#faf8f3';
+
+      const itemsHtml = rec.items
+        .map((it) => {
+          const allocStr = it.allocations
+            .map((a) => `Batch <strong>${a.batchCode}</strong> (-${a.deducted} ${it.unit}, exp ${a.expiryDate})`)
+            .join('; ');
+          return `<li style="margin-top: 4px; font-size: 0.84rem;"><strong>${it.productName}</strong>: ${it.qty} ${it.unit} &rarr; ${allocStr}</li>`;
+        })
+        .join('');
+
+      div.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+          <strong>${rec.docNumber} &bull; ${rec.purpose}</strong>
+          <span class="badge badge-green">${rec.totalUnits} unit</span>
+        </div>
+        <div style="font-size: 0.78rem; color: var(--text-secondary); margin-top: 2px;">
+          ${formatDateTimeIndo(rec.date)} &bull; PIC: ${rec.pic}
+        </div>
+        <ul style="padding-left: 18px; margin-top: 6px;">${itemsHtml}</ul>
+      `;
+      histBox.appendChild(div);
+    });
+  }
+
+  function buildProductOptionHtml() {
+    return appState.products
+      .map((p) => `<option value="${p.id}">${p.sku} - ${p.name} (Layak edar: ${p.goodStock} ${p.unit})</option>`)
+      .join('');
+  }
+
+  function addOutboundRow() {
+    const container = document.getElementById('outboundItemsContainer');
+    const row = document.createElement('div');
+    row.className = 'line-row';
+    row.innerHTML = `
+      <select class="out-prod-select">${buildProductOptionHtml()}</select>
+      <input type="number" class="out-qty-input" min="1" value="2" />
+      <button type="button" class="btn btn-outline btn-sm" title="Hapus baris">&times;</button>
+    `;
+    const sel = row.querySelector('select');
+    const inp = row.querySelector('input');
+    const delBtn = row.querySelector('button');
+
+    sel.onchange = updateFefoPreview;
+    inp.oninput = updateFefoPreview;
+    delBtn.onclick = () => {
+      if (container.children.length > 1) {
+        row.remove();
+        updateFefoPreview();
+      }
     };
 
-    try {
-      if (apiConnected) {
-        const payload = await requestApi("/api/stock-receipts", {
-          method: "POST",
-          body: JSON.stringify(reqBody)
-        });
-        state = payload.dashboard;
-      } else {
-        state = executeLocalMutation("receiveStock", reqBody);
-      }
-      renderAll();
-      closeModal();
-      form.reset();
-      showToast("Stok masuk tercatat", `${formatNumber(quantity)} ${product.unit} ${product.name} berhasil ditambahkan.`);
-    } catch (error) {
-      showToast("Penerimaan ditolak", error.message, "error");
-    }
+    container.appendChild(row);
+    updateFefoPreview();
   }
 
-  async function submitPosTransaction(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    clearErrors(form);
-
-    // Jika keranjang kosong tetapi user sudah memilih barang di dropdown, otomatis masukkan 1 baris itu
-    if (!posCart.length && $("#posProduct").value) {
-      addItemToPosCart();
-    }
-
-    const receipt = $("#receiptId").value.trim().toUpperCase();
-    let invalid = false;
-
-    if (!posCart.length) {
-      const cartErr = $('[data-error-for="posCart"]');
-      if (cartErr) cartErr.textContent = "Tambahkan minimal satu barang ke keranjang nota.";
-      invalid = true;
-    }
-    if (!receipt || !/^[A-Z0-9-]{3,32}$/.test(receipt)) {
-      setError("receiptId", "Nomor nota wajib 3-32 karakter (huruf A-Z, angka 0-9, tanda hubung).");
-      invalid = true;
-    } else if (state.receipts.includes(receipt)) {
-      setError("receiptId", "Nomor nota ini sudah pernah diproses; stok tidak dipotong dua kali.");
-      invalid = true;
-    }
-
-    const grandTotal = posCart.reduce((sum, item) => {
-      const p = getProduct(item.productId);
-      return sum + (p ? (p.sellPrice || 0) * item.quantity : 0);
-    }, 0);
-    const cashPaid = Number($("#posCashPaid").value) || 0;
-    if (cashPaid > 0 && cashPaid < grandTotal) {
-      showToast("Uang tunai kurang", `Total belanja ${formatRupiah(grandTotal)}, uang dibayar ${formatRupiah(cashPaid)}.`, "error");
+  function updateFefoPreview() {
+    const previewEl = document.getElementById('fefoPreviewContent');
+    if (!appState) return;
+    const today = appState.today || todayIsoDate();
+    const rows = Array.from(document.querySelectorAll('#outboundItemsContainer .line-row'));
+    if (rows.length === 0) {
+      previewEl.textContent = 'Tambahkan minimal 1 barang.';
       return;
     }
 
-    if (invalid) {
-      showToast("Transaksi kasir ditolak", "Validator menjaga stok dan nomor nota tetap konsisten.", "error");
+    const lines = [];
+    for (const row of rows) {
+      const pid = row.querySelector('select').value;
+      const qty = Math.floor(Number(row.querySelector('input').value));
+      const prod = appState.products.find((p) => p.id === pid);
+      if (!prod || !qty || qty <= 0) continue;
+
+      const eligible = appState.batches
+        .filter((b) => b.productId === pid && b.status === 'ACTIVE' && b.remainingQty > 0 && b.expiryDate >= today)
+        .sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
+
+      const totalAvail = eligible.reduce((s, b) => s + b.remainingQty, 0);
+      if (qty > totalAvail) {
+        lines.push(`<div style="color: var(--accent-terracotta); font-weight: 600;">${prod.name}: Diminta ${qty} ${prod.unit}, tetapi stok layak edar hanya ${totalAvail} ${prod.unit}!</div>`);
+        continue;
+      }
+
+      let rem = qty;
+      const picks = [];
+      for (const b of eligible) {
+        if (rem <= 0) break;
+        const cut = Math.min(b.remainingQty, rem);
+        picks.push(`<strong>${b.batchCode}</strong> (${cut} ${prod.unit}, exp ${b.expiryDate})`);
+        rem -= cut;
+      }
+      lines.push(`<div>&bull; <strong>${prod.name}</strong> (${qty} ${prod.unit}): memotong ${picks.join(' lalu ')}</div>`);
+    }
+
+    previewEl.innerHTML = lines.length ? lines.join('') : 'Masukkan jumlah unit valid untuk simulasi FEFO.';
+  }
+
+  function renderStockCardTab() {
+    const prodSelect = document.getElementById('stockCardProductSelect');
+    const prevVal = prodSelect.value;
+    prodSelect.innerHTML =
+      '<option value="ALL">Semua Barang (Jurnal Gabungan)</option>' +
+      appState.products.map((p) => `<option value="${p.id}">${p.sku} - ${p.name}</option>`).join('');
+    if (prevVal) prodSelect.value = prevVal;
+
+    const selectedPid = prodSelect.value;
+    const typeFilter = document.getElementById('stockCardTypeSelect').value;
+    const banner = document.getElementById('stockCardProductBanner');
+
+    if (selectedPid !== 'ALL') {
+      const prod = appState.products.find((p) => p.id === selectedPid);
+      if (prod) {
+        banner.style.display = 'flex';
+        banner.innerHTML = `
+          <div>
+            <strong>${prod.sku} &mdash; ${prod.name}</strong><br>
+            <small style="color: var(--text-secondary);">Kategori: ${prod.category} | Pemasok: ${prod.supplier} | Batas Min: ${prod.minStock} ${prod.unit}</small>
+          </div>
+          <div style="text-align: right;">
+            <span style="font-size: 0.75rem; color: var(--text-secondary);">Saldo Layak Edar</span><br>
+            <strong style="font-size: 1.15rem; color: var(--accent-forest);">${prod.goodStock} ${prod.unit}</strong>
+          </div>
+        `;
+      }
+    } else {
+      banner.style.display = 'none';
+    }
+
+    const filteredCards = appState.stockCards.filter((m) => {
+      const matchProd = selectedPid === 'ALL' || m.productId === selectedPid;
+      const matchType =
+        typeFilter === 'ALL' ||
+        (typeFilter === 'OPNAME' && m.type.startsWith('OPNAME')) ||
+        m.type === typeFilter;
+      return matchProd && matchType;
+    });
+
+    const tbody = document.getElementById('stockCardTableBody');
+    tbody.innerHTML = '';
+    if (filteredCards.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color: var(--text-secondary);">Tidak ada catatan mutasi untuk filter ini.</td></tr>';
       return;
     }
 
-    const reqBody = { receiptId: receipt, items: posCart };
+    filteredCards.forEach((m) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${formatDateTimeIndo(m.date)}</td>
+        <td><strong>${m.docRef}</strong></td>
+        <td>${m.sku} - ${m.productName}</td>
+        <td>${renderMovementBadge(m.type)}</td>
+        <td>${m.batchCode}</td>
+        <td style="color: var(--accent-green); font-weight: 700;">${m.qtyIn > 0 ? '+' + m.qtyIn : '-'}</td>
+        <td style="color: var(--accent-terracotta); font-weight: 700;">${m.qtyOut > 0 ? '-' + m.qtyOut : '-'}</td>
+        <td><strong>${m.balanceAfter}</strong></td>
+        <td>${m.notes}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
 
-    try {
-      if (apiConnected) {
-        const payload = await requestApi("/api/pos-transactions", {
-          method: "POST",
-          body: JSON.stringify(reqBody)
-        });
-        state = payload.dashboard;
-      } else {
-        state = executeLocalMutation("posTransaction", reqBody);
-      }
+  function renderOpnameTab() {
+    const docInput = document.getElementById('opnameDocNumber');
+    if (!docInput.value) {
+      const nextNum = String(appState.opnameRecords.length + 1).padStart(4, '0');
+      docInput.value = `OPN-TF-${nextNum}`;
+    }
 
-      const change = cashPaid > 0 ? cashPaid - grandTotal : 0;
-      posCart = [];
-      renderAll();
-      closeModal();
-      form.reset();
-      showToast(
-        `Nota ${receipt} berhasil diproses`,
-        `Total ${formatRupiah(grandTotal)}${cashPaid > 0 ? ` | Kembalian ${formatRupiah(change)}` : ""}. Stok FEFO telah diperbarui.`
-      );
-    } catch (error) {
-      showToast("Transaksi kasir ditolak", error.message, "error");
+    const sel = document.getElementById('opnameProductSelect');
+    const prev = sel.value;
+    sel.innerHTML = appState.products
+      .map((p) => `<option value="${p.id}">${p.sku} - ${p.name} (${p.unit})</option>`)
+      .join('');
+    if (prev && appState.products.some((p) => p.id === prev)) {
+      sel.value = prev;
+    }
+    syncOpnameSystemQty();
+
+    const tbody = document.getElementById('opnameHistoryBody');
+    tbody.innerHTML = '';
+    if (appState.opnameRecords.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: var(--text-secondary);">Belum ada riwayat stock opname.</td></tr>';
+      return;
+    }
+    appState.opnameRecords.forEach((o) => {
+      const diffBadge =
+        o.variance < 0
+          ? `<span class="badge badge-danger">${o.variance}</span>`
+          : o.variance > 0
+          ? `<span class="badge badge-warn">+${o.variance}</span>`
+          : `<span class="badge badge-green">0 (Cocok)</span>`;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${o.docNumber}</strong></td>
+        <td>${o.productName}</td>
+        <td>${o.systemQty}</td>
+        <td>${o.physicalQty}</td>
+        <td>${diffBadge}</td>
+        <td>${o.reason}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function syncOpnameSystemQty() {
+    if (!appState) return;
+    const pid = document.getElementById('opnameProductSelect').value;
+    const prod = appState.products.find((p) => p.id === pid);
+    const sysInput = document.getElementById('opnameSystemQty');
+    const physInput = document.getElementById('opnamePhysicalQty');
+    if (!prod) return;
+    sysInput.value = prod.goodStock;
+    if (physInput.value === '') {
+      physInput.value = prod.goodStock;
+    }
+    updateOpnameDiffPreview();
+  }
+
+  function updateOpnameDiffPreview() {
+    const sysVal = Number(document.getElementById('opnameSystemQty').value || 0);
+    const physVal = Number(document.getElementById('opnamePhysicalQty').value || 0);
+    const diff = physVal - sysVal;
+    const el = document.getElementById('opnameDiffValue');
+    if (diff === 0) {
+      el.textContent = '0 unit (Stok Fisik Cocok dengan Sistem)';
+      el.style.color = 'var(--accent-green)';
+    } else if (diff < 0) {
+      el.textContent = `${diff} unit (Selisih Kurang - akan dipotong FEFO)`;
+      el.style.color = 'var(--accent-terracotta)';
+    } else {
+      el.textContent = `+${diff} unit (Selisih Lebih - akan ditambahkan ke stok)`;
+      el.style.color = 'var(--accent-warn)';
     }
   }
 
-  async function submitCreateProduct(event) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    clearErrors(form);
+  function renderReorderTab() {
+    const tbody = document.getElementById('reorderTableBody');
+    tbody.innerHTML = '';
+    const lowItems = appState.products.filter((p) => p.needsReorder);
+    if (lowItems.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; color: var(--accent-green); font-weight: 600;">Semua stok barang Toko Firdaus berada di atas batas minimum.</td></tr>';
+      return;
+    }
+    lowItems.forEach((p) => {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${p.supplier}</strong></td>
+        <td>${p.sku}</td>
+        <td><strong>${p.name}</strong></td>
+        <td><span class="badge badge-danger">${p.goodStock} ${p.unit}</span></td>
+        <td>${p.minStock} ${p.unit}</td>
+        <td>${p.idealStock} ${p.unit}</td>
+        <td><strong>+${p.suggestedOrder} ${p.unit}</strong></td>
+        <td><button class="btn btn-dark btn-sm" data-restock-id="${p.id}" type="button">Catat Terima Barang</button></td>
+      `;
+      tbody.appendChild(tr);
+    });
 
-    const sku = $("#newSku").value.trim().toUpperCase();
-    const name = $("#newName").value.trim();
-    const unit = $("#newUnit").value;
-    const costPrice = Number($("#newCostPrice").value || 0);
-    const sellPrice = Number($("#newSellPrice").value || 0);
-    const stock = Number($("#newStock").value);
-    const reorder = Number($("#newReorder").value);
-    const target = Number($("#newTarget").value);
-    const perishable = $("#newPerishable").checked;
+    tbody.querySelectorAll('[data-restock-id]').forEach((btn) => {
+      btn.onclick = () => openReceiveModal(btn.dataset.restockId);
+    });
+  }
 
-    let invalid = false;
-    if (!/^[A-Z0-9-]{3,20}$/.test(sku)) {
-      setError("newSku", "SKU wajib 3-20 karakter: huruf A-Z, angka 0-9, atau tanda hubung (-).");
-      invalid = true;
-    } else if (state.products.some((product) => product.sku === sku)) {
-      setError("newSku", "SKU sudah terdaftar; gunakan kode unik.");
-      invalid = true;
-    }
-    if (!name || name.length < 3 || !/^[A-Za-z0-9 .,&()/-]+$/.test(name)) {
-      setError("newName", "Nama barang minimal 3 karakter alfabet/angka standar.");
-      invalid = true;
-    }
-    if (!validInteger(costPrice)) {
-      setError("newCostPrice", "Harga modal harus bilangan bulat 0 atau lebih.");
-      invalid = true;
-    }
-    if (!validInteger(sellPrice)) {
-      setError("newSellPrice", "Harga jual harus bilangan bulat 0 atau lebih.");
-      invalid = true;
-    }
-    if (!validInteger(stock)) {
-      setError("newStock", "Stok awal harus bilangan bulat 0 atau lebih.");
-      invalid = true;
-    }
-    if (!validInteger(reorder)) {
-      setError("newReorder", "Batas beli harus bilangan bulat 0 atau lebih.");
-      invalid = true;
-    }
-    if (!validInteger(target)) {
-      setError("newTarget", "Target stok harus bilangan bulat 0 atau lebih.");
-      invalid = true;
-    } else if (target < reorder) {
-      setError("newTarget", "Target stok harus sama atau lebih besar dari batas beli.");
-      invalid = true;
-    }
-    if (perishable && stock > 0) {
-      setError("newStock", "Untuk produk kedaluwarsa, isi stok awal 0 lalu catat lewat Terima Barang agar batch tercatat.");
-      invalid = true;
-    }
+  function renderExpiryTab() {
+    const tbody = document.getElementById('expiryTableBody');
+    tbody.innerHTML = '';
+    const relevantBatches = appState.batches
+      .filter((b) => b.status === 'ACTIVE' && b.remainingQty > 0)
+      .sort((a, b) => a.daysLeft - b.daysLeft);
 
-    if (invalid) {
-      showToast("Barang belum disimpan", "Periksa aturan pada formulir master barang.", "error");
+    if (relevantBatches.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;">Tidak ada batch aktif.</td></tr>';
       return;
     }
 
-    const reqBody = { sku, name, unit, costPrice, sellPrice, stock, reorder, target, perishable };
+    relevantBatches.forEach((b) => {
+      let badge = '<span class="badge badge-green">Layak Edar</span>';
+      let note = `${b.daysLeft} hari lagi`;
+      let actionHtml = '<span style="font-size: 0.8rem; color: var(--text-secondary);">Pantau FEFO</span>';
+
+      if (b.daysLeft < 0) {
+        badge = '<span class="badge badge-danger">KEDALUWARSA</span>';
+        note = `Melewati batas ${Math.abs(b.daysLeft)} hari`;
+        actionHtml = `<button class="btn btn-danger btn-sm" data-writeoff-id="${b.id}" type="button">Tarik &amp; Musnahkan</button>`;
+      } else if (b.daysLeft <= 14) {
+        badge = '<span class="badge badge-warn">Kritis (&lt;= 14 Hari)</span>';
+        actionHtml = `<button class="btn btn-outline btn-sm" data-fefo-jump="1" type="button">Prioritaskan Keluar</button>`;
+      }
+
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${badge}</td>
+        <td><strong>${b.batchCode}</strong></td>
+        <td>${b.productName}</td>
+        <td>${b.expiryDate}</td>
+        <td>${note}</td>
+        <td><strong>${b.remainingQty} ${b.unit}</strong></td>
+        <td>${actionHtml}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    tbody.querySelectorAll('[data-writeoff-id]').forEach((btn) => {
+      btn.onclick = () => handleWriteOff(btn.dataset.writeoffId);
+    });
+    tbody.querySelectorAll('[data-fefo-jump]').forEach((btn) => {
+      btn.onclick = () => switchTab('keluar');
+    });
+  }
+
+  function populateModalSelects() {
+    const rbSel = document.getElementById('rbProductId');
+    const prev = rbSel.value;
+    rbSel.innerHTML = appState.products
+      .map((p) => `<option value="${p.id}">${p.sku} - ${p.name} (${p.unit})</option>`)
+      .join('');
+    if (prev && appState.products.some((p) => p.id === prev)) {
+      rbSel.value = prev;
+    }
+    const selectedProd = appState.products.find((p) => p.id === rbSel.value);
+    if (selectedProd) {
+      document.getElementById('rbSupplier').value = selectedProd.supplier;
+    }
+  }
+
+  function openReceiveModal(productId) {
+    populateModalSelects();
+    if (productId) {
+      document.getElementById('rbProductId').value = productId;
+      const prod = appState.products.find((p) => p.id === productId);
+      if (prod) {
+        document.getElementById('rbSupplier').value = prod.supplier;
+        document.getElementById('rbQty').value = prod.suggestedOrder > 0 ? prod.suggestedOrder : 12;
+      }
+    }
+    document.getElementById('rbDocRef').value = 'SJ-TF-' + String(Date.now()).slice(-4);
+    document.getElementById('rbBatchCode').value = 'B-' + String(Date.now()).slice(-4);
+    document.getElementById('rbExpiryDate').value = addDaysIso(120);
+    document.getElementById('modalReceiveBatch').classList.add('open');
+  }
+
+  async function handleWriteOff(batchId) {
+    const batch = appState.batches.find((b) => b.id === batchId);
+    if (!batch) return;
+    const confirmed = window.confirm(
+      `Tarik dan musnahkan batch kedaluwarsa ${batch.batchCode} (${batch.productName}, ${batch.remainingQty} ${batch.unit})? Tindakan ini akan dicatat pada Kartu Stok.`
+    );
+    if (!confirmed) return;
 
     try {
-      if (apiConnected) {
-        const payload = await requestApi("/api/products", {
-          method: "POST",
-          body: JSON.stringify(reqBody)
+      if (useServerApi) {
+        appState = await apiRequest(`/api/batches/${batchId}/write-off`, {
+          method: 'POST',
+          body: JSON.stringify({ reason: 'Penarikan stok kedaluwarsa dari rak Toko Firdaus' })
         });
-        state = payload.dashboard;
       } else {
-        state = executeLocalMutation("createProduct", reqBody);
+        const raw = loadLocalRaw();
+        const target = raw.batches.find((b) => b.id === batchId);
+        const qty = target.remainingQty;
+        target.remainingQty = 0;
+        target.status = 'WRITTEN_OFF';
+        raw.stockCards.unshift({
+          id: 'MOV-' + Date.now(),
+          date: new Date().toISOString(),
+          productId: target.productId,
+          sku: batch.sku,
+          productName: batch.productName,
+          type: 'WRITE_OFF',
+          docRef: 'WO-' + target.batchCode,
+          batchCode: target.batchCode,
+          qtyIn: 0,
+          qtyOut: qty,
+          balanceAfter: 0,
+          notes: 'Penarikan stok kedaluwarsa'
+        });
+        appState = saveLocalRaw(raw);
       }
       renderAll();
-      closeModal();
-      form.reset();
-      $("#newStock").value = "0";
-      $("#newReorder").value = "5";
-      $("#newTarget").value = "20";
-      showToast("Master barang tersimpan", `${name} siap menerima stok dan transaksi kasir.`);
-    } catch (error) {
-      showToast("Barang belum disimpan", error.message, "error");
+      showToast(`Batch ${batch.batchCode} berhasil ditarik dari stok layak edar.`);
+    } catch (err) {
+      showToast(err.message, true);
     }
   }
 
-  async function handleDisposeBatch(productId, batchId) {
-    const product = getProduct(productId);
-    if (!product) return;
-    if (!window.confirm(`Tarik dan musnahkan batch ${batchId} (${product.name}) dari stok siap jual?`)) return;
-
-    try {
-      if (apiConnected) {
-        const payload = await requestApi("/api/batches/dispose", {
-          method: "POST",
-          body: JSON.stringify({ productId, batchId })
-        });
-        state = payload.dashboard;
-      } else {
-        state = executeLocalMutation("disposeBatch", { productId, batchId });
-      }
-      renderAll();
-      renderExpiryList();
-      showToast("Batch ditarik dari rak", `Batch ${batchId} (${product.name}) telah dicatat sebagai penarikan stok.`);
-    } catch (error) {
-      showToast("Penarikan gagal", error.message, "error");
+  function downloadCsvFallback(type) {
+    if (useServerApi) {
+      window.location.href = type === 'reorder' ? '/api/export/reorder.csv' : '/api/export/stock.csv';
+      return;
     }
-  }
-
-  async function copyPurchaseList() {
-    const checkedIds = new Set(
-      $$("[data-purchase]:checked").map((checkbox) => checkbox.dataset.purchase)
-    );
-    const items = getPurchaseItems().filter((product) => checkedIds.has(product.id));
-    const totalEst = items.reduce(
-      (sum, product) => sum + Math.max(0, product.target - availableStock(product)) * (product.costPrice || 0),
-      0
-    );
-
-    const text = items.length
-      ? [
-          `DAFTAR BELANJA WARUNG (${formatFullDate(todayKey())})`,
-          "----------------------------------------",
-          ...items.map((product) => {
-            const qty = Math.max(0, product.target - availableStock(product));
-            return `- ${product.name}: +${qty} ${product.unit} (sisa ${availableStock(product)}, target ${product.target})`;
-          }),
-          "----------------------------------------",
-          `Estimasi Total Modal: ${formatRupiah(totalEst)}`
-        ].join("\n")
-      : "Tidak ada barang yang dipilih dalam daftar belanja.";
-
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast("Daftar belanja disalin", "Siap ditempel dan dikirim ke supplier atau agen.");
-    } catch (_) {
-      showToast("Salin manual", "Browser membatasi akses clipboard otomatis.");
+    let csv = '';
+    if (type === 'reorder') {
+      csv = 'Pemasok,SKU,Nama_Barang,Stok_Saat_Ini,Stok_Minimum,Saran_Order,Satuan\n' +
+        appState.products
+          .filter((p) => p.needsReorder)
+          .map((p) => `"${p.supplier}",${p.sku},"${p.name}",${p.goodStock},${p.minStock},${p.suggestedOrder},${p.unit}`)
+          .join('\n');
+    } else {
+      csv = 'SKU,Nama_Barang,Kategori,Pemasok,Stok_Layak_Edar,Stok_Minimum,Satuan\n' +
+        appState.products
+          .map((p) => `${p.sku},"${p.name}","${p.category}","${p.supplier}",${p.goodStock},${p.minStock},${p.unit}`)
+          .join('\n');
     }
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = type === 'reorder' ? 'daftar-belanja-toko-firdaus.csv' : 'laporan-stok-toko-firdaus.csv';
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
-  function setActiveNavigation(target) {
-    const active = target || "ringkasan";
-    $$(".nav-item").forEach((item) => item.classList.toggle("active", item.dataset.nav === active));
-    $$(".mobile-nav a, .mobile-nav button").forEach((item) =>
-      item.classList.toggle("active", item.dataset.mobileNav === active)
-    );
-  }
-
-  function wireEvents() {
-    $$("[data-open-modal]").forEach((button) =>
-      button.addEventListener("click", () => openModal(button.dataset.openModal, button))
-    );
-    $("#openPurchaseList").addEventListener("click", (event) => openModal("purchase", event.currentTarget));
-    $("#openExpiryView").addEventListener("click", (event) => openModal("expiry", event.currentTarget));
-    $("#openPosModal").addEventListener("click", (event) => openModal("pos", event.currentTarget));
-    $("#openPosTop").addEventListener("click", (event) => openModal("pos", event.currentTarget));
-    $("#mobilePosBtn").addEventListener("click", (event) => openModal("pos", event.currentTarget));
-    $("#viewPosHistory").addEventListener("click", (event) => openModal("history", event.currentTarget));
-
-    $("#noticeAction").addEventListener("click", (event) => {
-      const target = event.currentTarget.dataset.target;
-      if (target === "purchase") openModal("purchase", event.currentTarget);
-      else $("#stok").scrollIntoView({ behavior: "smooth", block: "start" });
+  // Event Wiring
+  document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('.nav-btn').forEach((btn) => {
+      btn.onclick = () => switchTab(btn.dataset.tab);
     });
 
-    $("#healthInfo").addEventListener("click", () =>
-      showToast(
-        "Rumus Skor Kesehatan Stok",
-        "Mulai dari 100 poin: berkurang 16 poin per barang kritis, 8 poin per barang perlu beli, dan 4 poin per batch mendekati kedaluwarsa."
-      )
-    );
-
-    $("#copyPurchase").addEventListener("click", copyPurchaseList);
-    $("#searchItems").addEventListener("input", renderInventory);
-    $("#sortOrder").addEventListener("change", renderInventory);
-
-    $("#quickStatusTabs").addEventListener("click", (event) => {
-      const tab = event.target.closest("[data-filter-tab]");
-      if (!tab) return;
-      activeQuickTab = tab.dataset.filterTab;
-      $$("[data-filter-tab]").forEach((btn) => btn.classList.toggle("active", btn === tab));
-      renderInventory();
+    document.querySelectorAll('[data-jump]').forEach((btn) => {
+      btn.onclick = () => switchTab(btn.dataset.jump);
     });
 
-    $("#historyFilterTabs").addEventListener("click", (event) => {
-      const tab = event.target.closest("[data-history-filter]");
-      if (!tab) return;
-      activeHistoryTab = tab.dataset.historyFilter;
-      $$("[data-history-filter]").forEach((btn) => btn.classList.toggle("active", btn === tab));
-      renderFullHistory();
+    document.getElementById('btnQuickOutbound').onclick = () => switchTab('keluar');
+    document.getElementById('btnHeroFefo').onclick = () => switchTab('kedaluwarsa');
+    document.getElementById('btnOpenReceive').onclick = () => openReceiveModal();
+    document.getElementById('btnOpenNewProduct').onclick = () => {
+      document.getElementById('npExpiryDate').value = addDaysIso(180);
+      document.getElementById('modalNewProduct').classList.add('open');
+    };
+
+    document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+      btn.onclick = () => {
+        document.getElementById(btn.dataset.closeModal).classList.remove('open');
+      };
     });
 
-    $("#priorityList").addEventListener("click", (event) => {
-      const row = event.target.closest("[data-priority-action]");
-      if (!row) return;
-      if (row.dataset.priorityAction === "expiry") {
-        openModal("expiry", row);
-      } else {
-        openModal("receive", row, row.dataset.productId);
-      }
-    });
+    document.getElementById('rbProductId').onchange = (e) => {
+      const prod = appState.products.find((p) => p.id === e.target.value);
+      if (prod) document.getElementById('rbSupplier').value = prod.supplier;
+    };
 
-    $("#receiveProduct").addEventListener("change", () => {
-      $("#receivePrice").value = "";
-      updateReceiveProductMeta();
-    });
-    $("#posProduct").addEventListener("change", updatePosProductMeta);
+    // Filters
+    document.getElementById('searchProductInput').oninput = renderStockAndBatchesTab;
+    document.getElementById('filterCategorySelect').onchange = renderStockAndBatchesTab;
+    document.getElementById('filterStockStatusSelect').onchange = renderStockAndBatchesTab;
+    document.getElementById('stockCardProductSelect').onchange = renderStockCardTab;
+    document.getElementById('stockCardTypeSelect').onchange = renderStockCardTab;
 
-    $("#generateBatchBtn").addEventListener("click", () => {
-      const code = `B-${todayKey().slice(5).replace("-", "")}-${String(Math.floor(10 + Math.random() * 89))}`;
-      $("#receiveBatch").value = code;
-    });
+    // Outbound rows
+    document.getElementById('btnAddOutboundRow').onclick = addOutboundRow;
 
-    $("#generateSkuBtn").addEventListener("click", () => {
-      const num = String(state.products.length + 1).padStart(3, "0");
-      $("#newSku").value = `WRG-BRG-${num}`;
-    });
+    // Outbound Form Submit
+    document.getElementById('outboundForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const rows = Array.from(document.querySelectorAll('#outboundItemsContainer .line-row'));
+      const items = rows.map((r) => ({
+        productId: r.querySelector('select').value,
+        qty: Number(r.querySelector('input').value)
+      }));
 
-    $("#regenerateReceiptBtn").addEventListener("click", () => {
-      $("#receiptId").value = `${generateNextReceiptCode()}-${Math.floor(10 + Math.random() * 89)}`;
-    });
+      const payload = {
+        docNumber: document.getElementById('outDocNumber').value,
+        purpose: document.getElementById('outPurpose').value,
+        pic: document.getElementById('outPic').value,
+        notes: document.getElementById('outNotes').value,
+        items
+      };
 
-    $("#addToPosCart").addEventListener("click", addItemToPosCart);
-    $("#clearPosCart").addEventListener("click", () => {
-      posCart = [];
-      renderPosCart();
-      updatePosProductMeta();
-    });
-
-    $("#posCartList").addEventListener("click", (event) => {
-      const dec = event.target.closest("[data-cart-dec]");
-      const inc = event.target.closest("[data-cart-inc]");
-      const del = event.target.closest("[data-cart-del]");
-
-      if (dec) {
-        const idx = Number(dec.dataset.cartDec);
-        if (posCart[idx].quantity > 1) posCart[idx].quantity -= 1;
-        else posCart.splice(idx, 1);
-        renderPosCart();
-        updatePosProductMeta();
-      } else if (inc) {
-        const idx = Number(inc.dataset.cartInc);
-        const item = posCart[idx];
-        const product = getProduct(item.productId);
-        if (product && item.quantity + 1 <= availableStock(product)) {
-          item.quantity += 1;
-          renderPosCart();
-          updatePosProductMeta();
-        } else {
-          showToast("Batas stok tercapai", "Jumlah sudah mencapai seluruh stok tersedia.", "error");
-        }
-      } else if (del) {
-        const idx = Number(del.dataset.cartDel);
-        posCart.splice(idx, 1);
-        renderPosCart();
-        updatePosProductMeta();
-      }
-    });
-
-    $("#posCashPaid").addEventListener("input", renderPosCart);
-    $("#quickCashRow").addEventListener("click", (event) => {
-      const exact = event.target.closest("[data-cash-exact]");
-      const add = event.target.closest("[data-cash-add]");
-      const total = posCart.reduce((sum, item) => {
-        const p = getProduct(item.productId);
-        return sum + (p ? (p.sellPrice || 0) * item.quantity : 0);
-      }, 0);
-      if (exact) {
-        $("#posCashPaid").value = total;
-        renderPosCart();
-      } else if (add) {
-        $("#posCashPaid").value = Number(add.dataset.cashAdd);
-        renderPosCart();
-      }
-    });
-
-    $("#receiveForm").addEventListener("submit", submitReceiveStock);
-    $("#posForm").addEventListener("submit", submitPosTransaction);
-    $("#newProductForm").addEventListener("submit", submitCreateProduct);
-
-    document.addEventListener("click", (event) => {
-      const detailBtn = event.target.closest("[data-detail]");
-      if (detailBtn) {
-        const product = getProduct(detailBtn.dataset.detail);
-        if (product) {
-          renderDetail(product);
-          openModal("detail", detailBtn);
-        }
-        return;
-      }
-
-      const quickRec = event.target.closest("[data-quick-receive]");
-      if (quickRec) {
-        if (currentModal) closeModal();
-        openModal("receive", quickRec, quickRec.dataset.quickReceive);
-        return;
-      }
-
-      const disposeBtn = event.target.closest("[data-dispose-batch]");
-      if (disposeBtn) {
-        handleDisposeBatch(disposeBtn.dataset.disposeProduct, disposeBtn.dataset.disposeBatch);
-      }
-    });
-
-    $$("[data-close-modal]").forEach((button) => button.addEventListener("click", closeModal));
-    $("#modalBackdrop").addEventListener("click", closeModal);
-
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && currentModal) {
-        closeModal();
-      } else if (
-        event.key === "/" &&
-        !currentModal &&
-        !["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)
-      ) {
-        event.preventDefault();
-        $("#searchItems")?.focus();
-      }
-    });
-
-    $$("[data-nav], [data-mobile-nav]").forEach((item) =>
-      item.addEventListener("click", () => setActiveNavigation(item.dataset.nav || item.dataset.mobileNav))
-    );
-
-    $("#resetDemo").addEventListener("click", async () => {
-      if (!window.confirm("Kembalikan seluruh data stok, batch, dan transaksi kasir ke kondisi demo awal?")) return;
       try {
-        if (apiConnected) {
-          const payload = await requestApi("/api/demo/reset", { method: "POST", body: JSON.stringify({}) });
-          state = payload.dashboard;
+        if (useServerApi) {
+          appState = await apiRequest('/api/outbound', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
         } else {
-          state = executeLocalMutation("resetDemo");
+          throw new Error('Mode lokal aktif: jalankan server Node (npm start) untuk mutasi FEFO penuh.');
         }
-        posCart = [];
-        activeQuickTab = "all";
-        $$("[data-filter-tab]").forEach((btn) =>
-          btn.classList.toggle("active", btn.dataset.filterTab === "all")
-        );
-        $("#searchItems").value = "";
+        document.getElementById('outDocNumber').value = '';
+        document.getElementById('outNotes').value = '';
+        document.getElementById('outboundItemsContainer').innerHTML = '';
         renderAll();
-        showToast("Data demo dipulihkan", "Stok, batch, dan riwayat kasir kembali ke kondisi awal.");
-      } catch (error) {
-        showToast("Reset gagal", error.message, "error");
+        showToast(`Dokumen Barang Keluar ${payload.docNumber} berhasil diproses dengan urutan FEFO.`);
+      } catch (err) {
+        showToast(err.message, true);
       }
-    });
-  }
+    };
 
-  renderAll();
-  wireEvents();
-  syncInitialData();
+    // Opname Events
+    document.getElementById('opnameProductSelect').onchange = () => {
+      document.getElementById('opnamePhysicalQty').value = '';
+      syncOpnameSystemQty();
+    };
+    document.getElementById('opnamePhysicalQty').oninput = updateOpnameDiffPreview;
+
+    document.getElementById('opnameForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = {
+        docNumber: document.getElementById('opnameDocNumber').value,
+        productId: document.getElementById('opnameProductSelect').value,
+        physicalQty: Number(document.getElementById('opnamePhysicalQty').value),
+        reason: document.getElementById('opnameReason').value,
+        pic: document.getElementById('opnamePic').value
+      };
+      try {
+        if (useServerApi) {
+          appState = await apiRequest('/api/opname', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        } else {
+          throw new Error('Mode lokal aktif: jalankan server Node (npm start) untuk pencatatan Stock Opname.');
+        }
+        document.getElementById('opnameDocNumber').value = '';
+        document.getElementById('opnameReason').value = '';
+        renderAll();
+        showToast(`Berita Acara Stock Opname ${payload.docNumber} berhasil disimpan.`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    // New Product Form
+    document.getElementById('newProductForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = {
+        sku: document.getElementById('npSku').value,
+        category: document.getElementById('npCategory').value,
+        name: document.getElementById('npName').value,
+        unit: document.getElementById('npUnit').value,
+        supplier: document.getElementById('npSupplier').value,
+        minStock: Number(document.getElementById('npMinStock').value),
+        idealStock: Number(document.getElementById('npIdealStock').value),
+        initialQty: Number(document.getElementById('npInitQty').value),
+        batchCode: document.getElementById('npBatchCode').value,
+        expiryDate: document.getElementById('npExpiryDate').value,
+        docRef: document.getElementById('npDocRef').value
+      };
+      try {
+        if (useServerApi) {
+          appState = await apiRequest('/api/products', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        } else {
+          const raw = loadLocalRaw();
+          raw.products.push({
+            id: 'PRD-' + Date.now(),
+            sku: payload.sku.toUpperCase(),
+            name: payload.name,
+            category: payload.category,
+            unit: payload.unit,
+            supplier: payload.supplier,
+            minStock: payload.minStock,
+            idealStock: payload.idealStock
+          });
+          appState = saveLocalRaw(raw);
+        }
+        document.getElementById('newProductForm').reset();
+        document.getElementById('modalNewProduct').classList.remove('open');
+        renderAll();
+        showToast(`Barang baru ${payload.name} berhasil ditambahkan.`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    // Receive Batch Form
+    document.getElementById('receiveBatchForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const payload = {
+        productId: document.getElementById('rbProductId').value,
+        docRef: document.getElementById('rbDocRef').value,
+        batchCode: document.getElementById('rbBatchCode').value,
+        qty: Number(document.getElementById('rbQty').value),
+        expiryDate: document.getElementById('rbExpiryDate').value,
+        supplier: document.getElementById('rbSupplier').value
+      };
+      try {
+        if (useServerApi) {
+          appState = await apiRequest('/api/batches', {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+        } else {
+          const raw = loadLocalRaw();
+          raw.batches.push({
+            id: 'BCH-' + Date.now(),
+            productId: payload.productId,
+            batchCode: payload.batchCode,
+            expiryDate: payload.expiryDate,
+            initialQty: payload.qty,
+            remainingQty: payload.qty,
+            receivedDate: todayIsoDate(),
+            supplier: payload.supplier,
+            docRef: payload.docRef,
+            status: 'ACTIVE'
+          });
+          appState = saveLocalRaw(raw);
+        }
+        document.getElementById('modalReceiveBatch').classList.remove('open');
+        renderAll();
+        showToast(`Penerimaan batch ${payload.batchCode} (+${payload.qty} unit) berhasil dicatat.`);
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    // CSV Exports
+    document.getElementById('btnExportStockCsv1').onclick = () => downloadCsvFallback('stock');
+    document.getElementById('btnExportStockCsv2').onclick = () => downloadCsvFallback('stock');
+    document.getElementById('btnExportReorderCsv').onclick = () => downloadCsvFallback('reorder');
+
+    // Reset Demo
+    document.getElementById('btnResetDemo').onclick = async () => {
+      const ok = window.confirm('Kembalikan seluruh data inventaris Toko Firdaus ke kondisi simulasi awal?');
+      if (!ok) return;
+      try {
+        if (useServerApi) {
+          appState = await apiRequest('/api/reset', { method: 'POST' });
+        } else {
+          localStorage.removeItem(LOCAL_STORAGE_KEY);
+          appState = enrichLocalState(loadLocalRaw());
+        }
+        document.getElementById('outDocNumber').value = '';
+        document.getElementById('opnameDocNumber').value = '';
+        renderAll();
+        showToast('Data simulasi Toko Firdaus telah di-reset ke kondisi awal.');
+      } catch (err) {
+        showToast(err.message, true);
+      }
+    };
+
+    fetchInitialState();
+  });
 })();

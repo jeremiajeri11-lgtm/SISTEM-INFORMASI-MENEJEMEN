@@ -1,19 +1,16 @@
 {
-  "name": "ruang-stok",
-  "version": "2.0.0",
-  "private": true,
-  "description": "Sistem Informasi Manajemen inventaris warung terintegrasi kasir (POS) dengan kontrol FEFO dan validator dua lapis.",
-  "type": "module",
+  "name": "ruang-stok-v3-toko-firdaus",
+  "version": "3.0.0",
+  "description": "Sistem Informasi Inventaris Toko Firdaus - Manajemen Stok Fisik, FEFO, Kartu Stok, dan Stock Opname",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check src/store.js && node --check public/app.js"
+    "dev": "node server.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=18.0.0"
   },
   "dependencies": {
-    "express": "^5.1.0"
+    "express": "^4.21.2"
   }
 }
