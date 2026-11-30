@@ -1,58 +1,37 @@
-# Ruang Stok
+# Ruang Stok v2.0 - Sistem Informasi Manajemen Inventaris Warung & Kasir
 
-Sistem Informasi Manajemen (SIM) inventaris warung yang terhubung ke alur kasir. Proyek ini memakai **frontend** HTML/CSS/JavaScript dan **backend** Node.js + Express.
+Aplikasi Sistem Informasi Manajemen (SIM) operasional warung yang mengintegrasikan **manajemen inventaris barang**, **pemantauan tanggal kedaluwarsa berbasis FEFO (First-Expired, First-Out)**, **rekomendasi daftar belanja otomatis**, serta **sistem kasir (POS) multi-item** dalam satu antarmuka terpadu.
 
-## Fitur utama
+## Pembaruan Utama v2.0
 
-- Dashboard prioritas: stok kritis, rekomendasi belanja, dan batch mendekati kedaluwarsa.
-- API penerimaan stok dengan validasi jumlah, harga, nomor batch, dan tanggal kedaluwarsa.
-- API transaksi POS/kasir yang menolak stok negatif dan nomor nota duplikat (*idempotency*).
-- Pengeluaran batch memakai FEFO (*first-expired, first-out*): batch yang paling dekat kedaluwarsa dipakai terlebih dahulu.
-- Data tersimpan dalam `data/inventory.json`. File dibuat otomatis saat server pertama kali berjalan.
+1. **Kebersihan Karakter & Encoding (Anti-Mojibake)**: Seluruh kode HTML, CSS, dan JavaScript menggunakan karakter ASCII murni, entitas HTML standar, serta ikon SVG presisi sehingga bebas dari karakter aneh saat dibuka atau diedit di IDE Antigravity maupun browser lintas platform.
+2. **Arsitektur Hybrid Dual-Mode**:
+   - **Mode Server API (Node.js + Express)**: Menyimpan data secara terpusat di `data/inventory.json` dengan antrean tulis aman (*write queue*) dan validasi server.
+   - **Mode Lokal Browser (`localStorage`)**: Jika dibuka melalui pratinjau statis (seperti Live Preview di Antigravity) tanpa menjalankan `node server.js`, aplikasi otomatis beralih ke penyimpanan lokal browser dengan logika FEFO dan validator yang identik.
+3. **Kasir POS Multi-Item**: Mendukung keranjang transaksi kasir dengan banyak barang dalam satu nota, perhitungan total belanja dan kembalian otomatis, pratinjau alokasi batch FEFO, serta pencegahan nota duplikat (*idempotency*).
+4. **Kontrol Batch & Pemusnahan Kedaluwarsa**: Mendukung penarikan/pemusnahan batch kedaluwarsa (*write-off*) agar stok siap jual selalu akurat.
 
-## Alur sistem
+## Cara Menjalankan di Antigravity / Lokal
 
-```text
-Kasir/POS → POST /api/pos-transactions → validasi nota & stok → kurangi batch FEFO → dashboard diperbarui
-Supplier → POST /api/stock-receipts → validasi batch & tanggal → tambah stok → daftar belanja diperbarui
-```
-
-## Menjalankan lokal
-
-Prasyarat: Node.js 20 atau lebih baru.
+Prasyarat: Node.js versi 20 atau lebih baru.
 
 ```bash
 npm install
-npm run dev
+npm start
 ```
 
-Buka `http://localhost:3000`.
+Buka `http://localhost:3000` di browser.
 
-## Endpoint penting
+## Daftar Endpoint API
 
 | Method | Endpoint | Fungsi |
 | --- | --- | --- |
-| GET | `/api/dashboard` | Mengambil seluruh data dashboard |
-| POST | `/api/products` | Menambah master barang |
-| POST | `/api/stock-receipts` | Mencatat barang masuk/batch baru |
-| POST | `/api/pos-transactions` | Mengurangi stok dari transaksi kasir |
-| GET | `/api/purchase-list` | Rekomendasi daftar belanja |
-| GET | `/api/expiring` | Batch aktif menurut kedaluwarsa |
-| POST | `/api/demo/reset` | Mengembalikan data demonstrasi |
-
-### Contoh transaksi kasir
-
-```json
-{
-  "productId": "aqua-600",
-  "quantity": 2,
-  "receiptId": "POS-20261109-015"
-}
-```
-
-## Catatan deployment
-
-`render.yaml` disertakan untuk deployment melalui Render. Disk diperlukan karena JSON datastore harus bertahan setelah server di-restart; di Render, disk persisten hanya tersedia pada web service berbayar (konfigurasi memakai plan `0.5c-512mb`). Untuk aplikasi yang digunakan banyak toko atau banyak cabang, pindahkan datastore ke PostgreSQL/Supabase.
-
-Dokumentasi: [Express](https://expressjs.com/), [Render Blueprint](https://render.com/docs/infrastructure-as-code).
-
+| `GET` | `/api/health` | Mengecek status server API |
+| `GET` | `/api/dashboard` | Mengambil seluruh snapshot produk, batch, dan riwayat |
+| `POST` | `/api/products` | Menambahkan master barang baru |
+| `POST` | `/api/stock-receipts` | Mencatat penerimaan stok / batch baru dari supplier |
+| `POST` | `/api/pos-transactions` | Memproses transaksi kasir (1 item atau keranjang multi-item) |
+| `POST` | `/api/batches/dispose` | Menarik/memusnahkan batch kedaluwarsa atau rusak |
+| `GET` | `/api/purchase-list` | Mengambil daftar rekomendasi belanja dan estimasi biaya |
+| `GET` | `/api/expiring` | Mengambil daftar batch aktif berdasarkan urutan kedaluwarsa |
+| `POST` | `/api/demo/reset` | Mengembalikan data demonstrasi ke kondisi awal |

@@ -2,7 +2,6 @@ services:
   - type: web
     name: ruang-stok
     runtime: node
-    # Disk persisten membutuhkan web service berbayar di Render.
     plan: 0.5c-512mb
     buildCommand: npm ci
     startCommand: npm start
@@ -11,4 +10,3 @@ services:
       name: ruang-stok-data
       mountPath: /opt/render/project/src/data
       sizeGB: 1
-

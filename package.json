@@ -1,14 +1,14 @@
 {
   "name": "ruang-stok",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "Sistem Informasi Manajemen inventaris warung terintegrasi kasir.",
+  "description": "Sistem Informasi Manajemen inventaris warung terintegrasi kasir (POS) dengan kontrol FEFO dan validator dua lapis.",
   "type": "module",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "check": "node --check server.js && node --check src/store.js"
+    "check": "node --check server.js && node --check src/store.js && node --check public/app.js"
   },
   "engines": {
     "node": ">=20"
@@ -17,4 +17,3 @@
     "express": "^5.1.0"
   }
 }
-
